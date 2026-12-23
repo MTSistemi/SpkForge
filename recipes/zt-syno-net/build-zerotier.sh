@@ -34,8 +34,12 @@ case "$(uname -m)" in
 esac
 
 apk add --no-cache build-base linux-headers git file >/dev/null
-git clone --quiet --depth 1 --branch "${VERSION}" https://github.com/zerotier/ZeroTierOne.git /src
+# refs/tags in full: upstream also has a branch named 1.16.2, and "clone
+# --branch" would take that one.
+git init --quiet /src
 cd /src
+git fetch --quiet --depth 1 https://github.com/zerotier/ZeroTierOne.git "refs/tags/${VERSION}"
+git checkout --quiet --detach FETCH_HEAD
 actual=$(git rev-parse HEAD)
 if [ "${actual}" != "${COMMIT}" ]; then
     echo "tag ${VERSION} is at ${actual}, expected ${COMMIT}" >&2
