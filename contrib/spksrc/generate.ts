@@ -1,8 +1,9 @@
 // Generate the derived files of the spksrc recipe from the same sources as the
 // SpkForge package, so the two cannot drift apart:
 //   spk/zerotier-one/src/zerotier-one.png      512x512 icon (spksrc scales it down)
-//   spk/zerotier-one/src/wizard/*              install/upgrade/uninstall wizards, EN + IT
-//   spk/zerotier-one/src/zerotier-one-guard    manual fallback launcher of the root guard
+//   spk/zerotier-one/src/wizard/*              the network step of the install wizard, EN + IT
+//   spk/zerotier-one/src/zerotier-one-guard    the root guard, run by the boot-up task that the
+//                                              spksrc framework creates (SCHEDULED_TASK_BOOTUP)
 //   spk/zerotier-one/src/app/*                 the DSM app (window, page, CGI), versioned
 //                                              with SPK_VERS-SPK_REV from the Makefile
 //
@@ -17,7 +18,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderIcon } from '../../recipes/zt-syno-net/icon.ts';
 import { launcherFile, type GuardOptions } from '../../recipes/zt-syno-net/guard.ts';
-import { installWizard, uninstallWizard, upgradeWizard } from '../../recipes/zt-syno-net/wizard.ts';
+import { networkWizard } from '../../recipes/zt-syno-net/wizard.ts';
 import { appFiles, type AppIdentity } from '../../recipes/zt-syno-net/build.ts';
 
 const SPK = join(dirname(fileURLToPath(import.meta.url)), 'spk', 'zerotier-one');
@@ -38,6 +39,7 @@ export const SPKSRC_GUARD: GuardOptions = {
   pkg: 'zerotier-one',
   user: 'sc-zerotier-one',
   daemon: '/var/packages/zerotier-one/target/bin/zerotier-one',
+  task: 'zerotier-one-bootup',
 };
 
 export const SPKSRC_APP: AppIdentity = { pkg: 'zerotier-one', ns: 'SynoCommunity.ZeroTierOne' };
@@ -46,12 +48,8 @@ export function generatedFiles(): Record<string, string | Uint8Array> {
   return {
     'zerotier-one.png': renderIcon(512),
     'zerotier-one-guard': launcherFile(SPKSRC_GUARD),
-    'wizard/install_uifile': installWizard('enu', SPKSRC_GUARD),
-    'wizard/install_uifile_ita': installWizard('ita', SPKSRC_GUARD),
-    'wizard/upgrade_uifile': upgradeWizard('enu', SPKSRC_GUARD),
-    'wizard/upgrade_uifile_ita': upgradeWizard('ita', SPKSRC_GUARD),
-    'wizard/uninstall_uifile': uninstallWizard('enu', SPKSRC_GUARD),
-    'wizard/uninstall_uifile_ita': uninstallWizard('ita', SPKSRC_GUARD),
+    'wizard/install_uifile': networkWizard('enu', SPKSRC_GUARD),
+    'wizard/install_uifile_ita': networkWizard('ita', SPKSRC_GUARD),
     ...Object.fromEntries(appFiles(recipeVersion(), SPKSRC_APP).filter((f) => f.data !== undefined).map((f) => [f.name, f.data!])),
   };
 }

@@ -9,12 +9,27 @@ import { createHash } from 'node:crypto';
 //
 // Security rule: root never executes a file the package user can modify. The
 // whole guard script is stored inside the task (DSM keeps it root-owned); at
-// boot the task writes it to /run (root-owned tmpfs) and starts it there. The
-// guard never follows symlinks inside the package's directories.
+// boot the task writes it to /run (root-owned tmpfs) and starts it there.
+//
+// Second rule: root never writes, chmods or chowns inside a directory the
+// package user controls. A check followed by a root write is a race: a hijacked
+// daemon could swap the file for a link in between and have root change any file
+// of the NAS. Every write there is done by the package user itself (as_user);
+// root only reads, through a private copy in /run that never follows a link
+// (grab), and hands the content over on standard input (give). An identity is
+// taken only when it looks like one, so a planted hard link leaks nothing. The
+// one root write left on a package file is setcap itself: it refuses symlinks,
+// and the capability is worth nothing the package user does not have already.
 //
 // DSM refuses any task command that contains a percent sign (EventScheduler
 // create answers error 117), so the guard builds it at run time:
 // P=$(printf '\045') and uses \${P} in date and stat formats.
+//
+// setsid leaves the session, not the cgroup: started by the install wizard the
+// guard sits in the cgroup of DSM's web server, started by hand in that of the
+// shell's service (seen: the hypervisor guest agent's), and systemd kills the
+// whole cgroup when that service stops or restarts. So it moves itself to the
+// root cgroup of every hierarchy, where only a reboot ends it.
 //
 // Every 5 seconds the guard (cheap checks, so an upgrade waits seconds, not half
 // a minute, for the capability; ZeroTier is down meanwhile):
@@ -26,8 +41,11 @@ import { createHash } from 'node:crypto';
 //   - grants CAP_NET_ADMIN/CAP_NET_RAW to the package's zerotier-one when it is
 //     new (install, upgrade) and records it in /run/<pkg>.caps for the package.
 // Every 30 seconds it also:
-//   - keeps the identity owned by the package user;
+//   - gives an identity owned by someone else (restored by root, say) back to
+//     the package user;
 //   - starts the package when DSM wants it running and it is not.
+// Half an hour after the package is gone it deletes its own boot-up task and
+// exits: "synopkg uninstall" skips the uninstall wizard that would do it.
 
 export interface GuardOptions {
   /** Package name, e.g. "zt-syno-net". */
@@ -36,9 +54,11 @@ export interface GuardOptions {
   user: string;
   /** Path of the zerotier-one executable, or "per-family" for zerotier-one-<family> picked by uname -m. */
   daemon: 'per-family' | string;
+  /** Name of the boot-up task that runs the guard; the package name when unset. */
+  task?: string;
 }
 
-export const GUARD_VERSION = 6;
+export const GUARD_VERSION = 7;
 /** The boot-up task is named after the package; this is the SpkForge build's. */
 export const TASK_NAME = 'zt-syno-net';
 const HEREDOC = 'ZT_SYNO_NET_GUARD_EOF';
@@ -99,6 +119,7 @@ LOG="/var/log/$PKG-guard.log"
 PIDF="/run/$PKG-guard.pid"
 VERF="/run/$PKG-guard.ver"
 MIGRATING="/run/$PKG.migrating"
+STAGE="/run/$PKG.stage"
 OLD_DIRS="${oldDirs(options).join(' ')}"
 export PATH=/sbin:/bin:/usr/sbin:/usr/bin:/usr/syno/sbin:/usr/syno/bin
 # A literal percent sign is not allowed in a DSM task command: build it.
@@ -109,6 +130,10 @@ log() {
     if [ "$(wc -l < "$LOG")" -gt 500 ]; then tail -n 300 "$LOG" > "$LOG.tmp" && mv -f "$LOG.tmp" "$LOG"; fi
 }
 
+# Log something that repeats at every round once.
+LAST_WAIT=""
+waits() { [ "$LAST_WAIT" = "$1" ] || log "$1"; LAST_WAIT="$1"; }
+
 daemon_path() {
     ${daemonResolver(options)}
 }
@@ -116,6 +141,23 @@ daemon_path() {
 installed() { [ -f "$PKG_DIR/INFO" ] && [ -d "$TARGET/bin" ]; }
 
 plain_file() { [ -f "$1" ] && [ ! -L "$1" ]; }
+
+# Root never writes in the package's directories: the package user does.
+as_user() { su -s /bin/sh "$PKG_USER" -c "umask 077; $1"; }
+
+# grab FILE: private copy of a small file, links not followed.
+grab() {
+    rm -f "$STAGE"
+    plain_file "$1" && (umask 077; ulimit -f 512; timeout 5 cp -P "$1" "$STAGE") 2>/dev/null && plain_file "$STAGE"
+}
+
+grab_id() { grab "$1" && grep -Eq "^[0-9a-f]{10}:0:[0-9a-f]+(:[0-9a-f]+)?$" "$STAGE"; }
+
+# give NAME MODE: the grabbed copy becomes NAME in the package's var.
+give() {
+    t="$HOME_DIR/$1"
+    as_user "cat > '$t.new' && chmod $2 '$t.new' && mv -f '$t.new' '$t'" < "$STAGE"
+}
 
 ensure_tun() {
     lsmod | grep -qw tun || insmod /lib/modules/tun.ko 2>/dev/null || modprobe tun 2>/dev/null
@@ -129,13 +171,13 @@ ensure_caps() {
     sig=$(stat -c "\${P}i:\${P}Y:\${P}s" "$d")
     if [ "$(cat "$MARK" 2>/dev/null)" = "$sig" ] && getcap "$d" | grep -q cap_net_admin && [ "$(stat -c "\${P}a" "$d")" = 700 ]; then return; fi
     # File capabilities apply to whoever runs the file: only the package user may.
-    chmod 0700 "$d"
-    if setcap cap_net_admin,cap_net_raw=ep "$d" && [ "$(stat -c "\${P}i:\${P}Y:\${P}s" "$d")" = "$sig" ] && plain_file "$d"; then
+    as_user "chmod 0700 '$d'"
+    if [ "$(stat -c "\${P}a" "$d")" = 700 ] && setcap cap_net_admin,cap_net_raw=ep "$d" && [ "$(stat -c "\${P}i:\${P}Y:\${P}s" "$d")" = "$sig" ] && plain_file "$d"; then
         echo "$sig" > "$MARK" && chmod 0644 "$MARK"
         log "capabilities granted to $d"
     else
         setcap -r "$d" 2>/dev/null
-        log "could not grant capabilities to $d"
+        waits "could not grant capabilities to $d"
     fi
 }
 
@@ -153,49 +195,42 @@ other_daemon() {
     return 1
 }
 
-WAIT_LOGGED=0
 migrate() {
-    if [ -e "$HOME_DIR/identity.secret" ]; then rm -f "$MIGRATING"; return; fi
-    pending=0
-    for old in $OLD_DIRS; do plain_file "$old/identity.secret" && pending=1; done
-    if [ "$pending" = 0 ]; then rm -f "$MIGRATING"; return; fi
-    # Tell the package not to start yet (see the header).
-    [ -e "$MIGRATING" ] || { : > "$MIGRATING"; chmod 0644 "$MIGRATING"; }
-    g=$(id -gn "$PKG_USER") || return
+    [ -e "$HOME_DIR/identity.secret" ] && { rm -f "$MIGRATING"; return; }
     for old in $OLD_DIRS; do
-        plain_file "$old/identity.secret" || continue
-        if other_daemon; then
-            [ "$WAIT_LOGGED" = 1 ] || log "migration waits: another zerotier-one is running with an identity"
-            WAIT_LOGGED=1
-            return
-        fi
-        install -o "$PKG_USER" -g "$g" -m 0644 "$old/identity.public" "$HOME_DIR/identity.public"
-        install -o "$PKG_USER" -g "$g" -m 0600 "$old/identity.secret" "$HOME_DIR/identity.secret"
-        plain_file "$old/local.conf" && install -o "$PKG_USER" -g "$g" -m 0644 "$old/local.conf" "$HOME_DIR/local.conf"
-        for sub in networks.d moons.d; do
-            [ -d "$old/$sub" ] || continue
-            install -d -o "$PKG_USER" -g "$g" -m 0755 "$HOME_DIR/$sub"
-            for f in "$old/$sub"/*; do
-                plain_file "$f" && install -o "$PKG_USER" -g "$g" -m 0644 "$f" "$HOME_DIR/$sub/"
-            done
+        grab_id "$old/identity.secret" || continue
+        # Tell the package not to start yet.
+        [ -e "$MIGRATING" ] || { : > "$MIGRATING"; chmod 0644 "$MIGRATING"; }
+        if other_daemon; then waits "migration waits: another zerotier-one is running with an identity"; return; fi
+        as_user "mkdir -p '$HOME_DIR/networks.d' '$HOME_DIR/moons.d'"
+        for f in "$old"/networks.d/*.conf "$old"/moons.d/*.moon; do
+            n=\${f#"$old/"}
+            echo "$n" | grep -Eq '^(networks[.]d/[0-9a-f]{16}([.]local)?[.]conf|moons[.]d/[0-9a-f]{16}[.]moon)$' && grab "$f" && give "$n" 644
         done
-        log "migrated identity $(cut -c1-10 "$HOME_DIR/identity.public") from $old"
-        rm -f "$MIGRATING"
-        WAIT_LOGGED=0
+        grab "$old/local.conf" && give local.conf 600
+        grab_id "$old/identity.public" && give identity.public 644
+        # The secret goes last: once it is there, the migration is over.
+        if grab_id "$old/identity.secret" && give identity.secret 600; then
+            log "migrated identity $(cut -c1-10 "$STAGE") from $old"
+            rm -f "$MIGRATING"
+        else
+            waits "could not write the identity from $old"
+        fi
+        rm -f "$STAGE"
         return
     done
+    rm -f "$MIGRATING" "$STAGE"
 }
 
 ensure_owner() {
     uid=$(id -u "$PKG_USER") || return
-    g=$(id -gn "$PKG_USER")
     for f in identity.public identity.secret; do
+        m=644; [ $f = identity.public ] || m=600
         p="$HOME_DIR/$f"
-        if plain_file "$p" && [ "$(stat -c "\${P}u" "$p")" != "$uid" ]; then
-            chown -h "$PKG_USER:$g" "$p" && log "owner of $f set to $PKG_USER"
-        fi
+        [ -e "$p" ] && [ "$(stat -c "\${P}u" "$p")" != "$uid" ] || continue
+        grab_id "$p" && give "$f" "$m" && log "$f given back to $PKG_USER"
     done
-    plain_file "$HOME_DIR/identity.secret" && chmod 0600 "$HOME_DIR/identity.secret"
+    rm -f "$STAGE"
 }
 
 LAST_START=0
@@ -223,11 +258,7 @@ if [ -n "$old" ] && [ "$old" != "$$" ] && tr '\\000' ' ' < "/proc/$old/cmdline" 
 fi
 echo $$ > "$PIDF"
 cksum < "$0" > "$VERF"
-# setsid leaves the session, not the cgroup: started by the install wizard the
-# guard sits in the cgroup of DSM's web server, started by hand in that of the
-# shell's service (seen: the hypervisor guest agent's), and systemd kills the
-# whole cgroup when that service stops or restarts. Move to the root cgroup of
-# every hierarchy, where only a reboot ends the guard.
+# Leave the starter's cgroup: systemd would stop the guard with that service.
 for r in $(awk '$3 == "cgroup" { print $2 }' /proc/mounts); do echo $$ > "$r/cgroup.procs" 2>/dev/null; done
 log "guard v${GUARD_VERSION} started"
 absent=0
@@ -249,7 +280,15 @@ while :; do
         fi
     else
         absent=$((absent + 1))
-        if [ "$absent" -gt 360 ]; then log "$PKG not installed for 30 minutes, guard exits"; rm -f "$PIDF"; exit 0; fi
+        if [ "$absent" -gt 360 ]; then
+            # Only when really uninstalled, not when its volume is offline.
+            if [ ! -e "$PKG_DIR" ]; then
+                for x in --exec --exec-fastwebapi; do synowebapi $x api=SYNO.Core.EventScheduler method=delete version=1 task_name=${options.task ?? options.pkg} >/dev/null 2>&1; done
+            fi
+            log "$PKG not installed for 30 minutes, guard exits"
+            rm -f "$PIDF"
+            exit 0
+        fi
     fi
     sleep 5
 done

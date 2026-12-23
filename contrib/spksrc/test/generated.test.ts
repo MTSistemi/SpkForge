@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { generatedFiles, recipeVersion } from '../generate.ts';
@@ -29,8 +29,29 @@ test('the spksrc package depends on no other package and runs as the package use
   const guard = readFileSync(join(SRC, 'zerotier-one-guard'), 'utf8');
   assert.match(guard, /^PKG_USER="sc-zerotier-one"$/m);
   assert.ok(guard.includes('echo "/var/packages/zerotier-one/target/bin/zerotier-one"'));
-  const wizard = JSON.parse(readFileSync(join(SRC, 'wizard', 'install_uifile_ita'), 'utf8'));
-  assert.ok(wizard[1].deactivate_v2.includes('sc-zerotier-one'), 'the task created by the wizard targets the spksrc user');
+  // The framework creates the task and its wizard steps from the one guard file.
+  assert.match(makefile, /^SCHEDULED_TASK_BOOTUP = src\/zerotier-one-guard$/m);
+  assert.match(makefile, /^SCHEDULED_TASK_DESC_ITA = [^%]+[^.%]$/m, 'the framework adds the final dot');
+  assert.deepEqual(readdirSync(join(SRC, 'wizard')).sort(), ['install_uifile', 'install_uifile_ita']);
+  for (const file of ['install_uifile', 'install_uifile_ita']) {
+    const wizard = JSON.parse(readFileSync(join(SRC, 'wizard', file), 'utf8'));
+    assert.equal(wizard.length, 1);
+    assert.equal(wizard[0].items[0].subitems[0].key, 'wizard_network_id');
+  }
+});
+
+test('the Italian steps of the scheduled task framework have every text and placeholder', () => {
+  const ita = JSON.parse(readFileSync(join(SRC, '../../../mk/spksrc.spk/scheduled-task/texts/ita.json'), 'utf8'));
+  // Keys and placeholders of spksrc's texts/enu.json.
+  const wanted: Record<string, string[]> = {
+    title: [], manual_title: [], needs: ['{display}', '{user}', '{list}'], at_bootup: ['{name}'], at_shutdown: ['{name}'], and: [],
+    root_note: [], untick: [], guard_note: [], checkbox: [], password: [], manual: ['{user}'], event_bootup: [], event_shutdown: [],
+    uninstall: ['{list}', '{user}', '{display}'], uninstall_stop: ['{list}', '{user}', '{display}'], manual_save: [], manual_run: [],
+  };
+  assert.deepEqual(Object.keys(ita).sort(), [...Object.keys(wanted), 'js'].sort());
+  for (const [key, marks] of Object.entries(wanted)) for (const m of marks) assert.ok(ita[key].includes(m), `${key} ${m}`);
+  assert.deepEqual(Object.keys(ita.js).sort(), ['enter_password', 'guard_not_run', 'not_created', 'press_next', 'wrong_password']);
+  for (const key of ['wrong_password', 'not_created', 'guard_not_run']) assert.ok(ita.js[key].includes('{code}'));
 });
 
 test('the spksrc package ships the same DSM app, versioned with SPK_VERS-SPK_REV', () => {
@@ -60,6 +81,5 @@ test('zerotier-one has its own name everywhere and takes over the other ZeroTier
   assert.deepEqual(old, ['/var/packages/zt-syno-net/var', '/volume1/@appdata/zt-syno-net', '/var/packages/zerotier/var', '/volume1/@appdata/zerotier',
     '/volume1/docker/zerotier-one', '/volume1/docker/zerotier', '/var/lib/zerotier-one'],
   'the other current build first, then the old zerotier package, then the Docker image folders');
-  const wizard = JSON.parse(readFileSync(join(SRC, 'wizard', 'install_uifile'), 'utf8'));
-  assert.ok(wizard[1].deactivate_v2.includes('"task_name":"zerotier-one"'), 'the boot-up task is named after the package');
+  assert.match(guard, /task_name=zerotier-one-bootup /, 'the guard deletes the task the framework created');
 });

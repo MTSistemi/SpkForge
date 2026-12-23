@@ -301,24 +301,30 @@ function guardStep(lang: Lang, guard: GuardOptions) {
   };
 }
 
-export function installWizard(lang: Lang, guard: GuardOptions = SPKFORGE_GUARD): string {
+function networkStep(lang: Lang, guard: GuardOptions) {
   const t = textsFor(lang, guard);
-  return JSON.stringify([
-    {
-      step_title: t.networkTitle,
-      items: [{
-        type: 'textfield',
-        desc: t.networkDesc,
-        subitems: [{
-          key: 'wizard_network_id',
-          desc: t.networkLabel,
-          defaultValue: '',
-          validator: { allowBlank: true, regex: { expr: '/^[0-9a-fA-F]{16}$/', errorText: t.networkError } },
-        }],
+  return {
+    step_title: t.networkTitle,
+    items: [{
+      type: 'textfield',
+      desc: t.networkDesc,
+      subitems: [{
+        key: 'wizard_network_id',
+        desc: t.networkLabel,
+        defaultValue: '',
+        validator: { allowBlank: true, regex: { expr: '/^[0-9a-fA-F]{16}$/', errorText: t.networkError } },
       }],
-    },
-    guardStep(lang, guard),
-  ], null, 2);
+    }],
+  };
+}
+
+export function installWizard(lang: Lang, guard: GuardOptions = SPKFORGE_GUARD): string {
+  return JSON.stringify([networkStep(lang, guard), guardStep(lang, guard)], null, 2);
+}
+
+/** Only the network step: spksrc adds its own scheduled task steps at build time. */
+export function networkWizard(lang: Lang, guard: GuardOptions): string {
+  return `${JSON.stringify([networkStep(lang, guard)], null, 2)}\n`;
 }
 
 export function upgradeWizard(lang: Lang, guard: GuardOptions = SPKFORGE_GUARD): string {

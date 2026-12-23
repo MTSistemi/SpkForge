@@ -7,7 +7,7 @@ name: spksrc recipe
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, 'dev/**']
     paths:
       - 'contrib/spksrc/**'
       - '.github/workflows/spksrc.yml'
@@ -21,12 +21,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arch: [x64-7.1, aarch64-7.1, armv7-7.1, evansport-7.1, x64-7.2]
+        arch: [x64-7.1, aarch64-7.1, armv7-7.1, evansport-7.1, comcerto2k-7.1, x64-7.2]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           path: spkforge
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: SynoCommunity/spksrc
           ref: master
@@ -35,6 +35,7 @@ jobs:
         run: |
           cp -r spkforge/contrib/spksrc/cross/zerotier spksrc/cross/
           cp -r spkforge/contrib/spksrc/spk/zerotier-one spksrc/spk/
+          cp -r spkforge/contrib/spksrc/mk/. spksrc/mk/
       - name: Build zerotier-one for ${{ matrix.arch }}
         run: |
           docker run --rm -v "$PWD/spksrc:/spksrc" -w /spksrc ghcr.io/synocommunity/spksrc:latest bash -c '
@@ -42,15 +43,20 @@ jobs:
             make setup >/dev/null
             if [ ! -s cross/zerotier/digests ]; then make -C cross/zerotier digests; fi
             echo "----- cross/zerotier/digests"; cat cross/zerotier/digests; echo "-----"
-            make -C spk/zerotier-one arch-${{ matrix.arch }}
+            make -C spk/zerotier-one arch-${{ matrix.arch }} || [ ${{ matrix.arch }} = comcerto2k-7.1 ]
           '
+      # gcc 4.9 has no C++17: MIN_GCC_VERSION must skip this platform cleanly.
+      - name: No package for comcerto2k
+        if: matrix.arch == 'comcerto2k-7.1'
+        run: '! ls spksrc/packages/*.spk 2>/dev/null'
       - name: Show the package
+        if: matrix.arch != 'comcerto2k-7.1'
         run: |
           ls -l spksrc/packages/
           for f in spksrc/packages/*.spk; do
             echo "== $f"; tar -tvf "$f"; tar -xOf "$f" INFO
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: spksrc-zerotier-one-${{ matrix.arch }}
