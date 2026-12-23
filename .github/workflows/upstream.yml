@@ -1,0 +1,34 @@
+name: upstream watch
+
+# Every Monday: is there a ZeroTier One release newer than the one we build?
+# Opens one issue per version, with the commit to put in upstream.json. The
+# version is changed by hand, so a new upstream never ships unread.
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 6 * * 1'
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  zerotier:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: |
+          current=$(jq -r .version recipes/zt-syno-net/upstream.json)
+          latest=$(gh api repos/zerotier/ZeroTierOne/releases/latest --jq .tag_name)
+          echo "building $current, upstream has $latest"
+          echo "$latest" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::unexpected tag"; exit 1; }
+          [ "$(printf '%s\n' "$current" "$latest" | sort -V | tail -n 1)" = "$current" ] && exit 0
+          commit=$(gh api "repos/zerotier/ZeroTierOne/commits/$latest" --jq .sha)
+          title="ZeroTier One $latest is out"
+          [ "$(gh issue list --repo "$GITHUB_REPOSITORY" --state all --search "in:title \"$title\"" --json number --jq length)" = 0 ] || exit 0
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "We build $current. Release notes: https://github.com/zerotier/ZeroTierOne/releases/tag/$latest
+
+          To update, set in recipes/zt-syno-net/upstream.json: version $latest, commit $commit. Then update cross/zerotier in contrib/spksrc."

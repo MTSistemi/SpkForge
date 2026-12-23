@@ -7,20 +7,20 @@ name: zt-syno-net
 # A tag zt-syno-net-v<zerotier version>-<build> (e.g. zt-syno-net-v1.16.2-9)
 # also publishes a GitHub Release with the SPKs, SHA256SUMS and the notes in
 # recipes/zt-syno-net/release-notes.md.
+#
+# The upstream version and its commit come from recipes/zt-syno-net/upstream.json,
+# container images and actions are pinned by digest: the same source builds the
+# same way next year.
 
 on:
   workflow_dispatch:
     inputs:
-      zerotier_version:
-        description: Upstream ZeroTier One tag
-        default: '1.16.2'
-        required: true
       build:
         description: Package build number for this upstream version
         default: '1'
         required: true
   push:
-    branches: [main]
+    branches: [main, 'dev/**']
     tags: ['zt-syno-net-v*']
     paths:
       - 'recipes/zt-syno-net/**'
@@ -35,24 +35,29 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       zerotier_version: ${{ steps.v.outputs.zerotier_version }}
+      zerotier_commit: ${{ steps.v.outputs.zerotier_commit }}
       build: ${{ steps.v.outputs.build }}
       release: ${{ steps.v.outputs.release }}
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - id: v
         env:
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
-          INPUT_VERSION: ${{ inputs.zerotier_version }}
           INPUT_BUILD: ${{ inputs.build }}
         run: |
+          version=$(jq -r .version recipes/zt-syno-net/upstream.json)
+          commit=$(jq -r .commit recipes/zt-syno-net/upstream.json)
           if [ "$REF_TYPE" = tag ]; then
             spec=${REF_NAME#zt-syno-net-v}
             echo "$spec" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+-[1-9][0-9]*$' || { echo "::error::tag must be zt-syno-net-v<x.y.z>-<build>"; exit 1; }
-            version=${spec%-*}; build=${spec##*-}; release=true
+            [ "${spec%-*}" = "$version" ] || { echo "::error::upstream.json is at $version"; exit 1; }
+            build=${spec##*-}; release=true
           else
-            version=${INPUT_VERSION:-1.16.2}; build=${INPUT_BUILD:-1}; release=false
+            build=${INPUT_BUILD:-1}; release=false
           fi
           echo "zerotier_version=$version" >> "$GITHUB_OUTPUT"
+          echo "zerotier_commit=$commit" >> "$GITHUB_OUTPUT"
           echo "build=$build" >> "$GITHUB_OUTPUT"
           echo "release=$release" >> "$GITHUB_OUTPUT"
           echo "ZeroTier $version, package build $build, release $release"
@@ -60,12 +65,14 @@ jobs:
   test:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
       - run: npm ci
       - run: npm run check
+      - name: Guard against a hijacked package user, as root
+        run: npm run test:guard-root
 
   zerotier:
     needs: meta
@@ -76,22 +83,35 @@ jobs:
         include:
           - family: x86_64
             platform: linux/amd64
+            image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
           - family: armv8
             platform: linux/arm64
+            image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
+          # musl 1.1: see build-zerotier.sh. The smoke test repeats what the
+          # kernel of DSM 7.1 does to a newer musl.
           - family: armv7
             platform: linux/arm/v7
+            image: alpine:3.12@sha256:c75ac27b49326926b803b9ed43bf088bc220d22556de1bc5f72d742c91398f69
+            smoke: strace
           - family: i686
             platform: linux/386
+            image: alpine:3.12@sha256:c75ac27b49326926b803b9ed43bf088bc220d22556de1bc5f72d742c91398f69
+            docker: --security-opt seccomp=recipes/zt-syno-net/test/old-kernel.seccomp.json
     env:
       ZEROTIER_VERSION: ${{ needs.meta.outputs.zerotier_version }}
+      ZEROTIER_COMMIT: ${{ needs.meta.outputs.zerotier_commit }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-qemu-action@v3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
       - name: Build zerotier-one ${{ env.ZEROTIER_VERSION }} for ${{ matrix.family }}
         run: |
-          docker run --rm --platform "${{ matrix.platform }}" -v "$PWD:/w" alpine:3.20 \
-            sh /w/recipes/zt-syno-net/build-zerotier.sh "$ZEROTIER_VERSION" "/w/out/${{ matrix.family }}"
-      - uses: actions/upload-artifact@v4
+          docker run --rm --platform "${{ matrix.platform }}" -v "$PWD:/w" "${{ matrix.image }}" \
+            sh /w/recipes/zt-syno-net/build-zerotier.sh "$ZEROTIER_VERSION" "$ZEROTIER_COMMIT" "/w/out/${{ matrix.family }}"
+      - name: Start it and check that it answers
+        run: |
+          docker run --rm --platform "${{ matrix.platform }}" ${{ matrix.docker }} -v "$PWD:/w:ro" "${{ matrix.image }}" \
+            sh /w/recipes/zt-syno-net/test/smoke.sh "/w/out/${{ matrix.family }}/zerotier-one" ${{ matrix.smoke }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: zerotier-one-${{ matrix.family }}
           path: out/${{ matrix.family }}/
@@ -108,12 +128,12 @@ jobs:
       ZEROTIER_VERSION: ${{ needs.meta.outputs.zerotier_version }}
       PACKAGE_BUILD: ${{ needs.meta.outputs.build }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
       - run: npm ci
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: zerotier-one-*
           path: out
@@ -125,12 +145,12 @@ jobs:
             --armv7 out/zerotier-one-armv7/zerotier-one \
             --i686 out/zerotier-one-i686/zerotier-one
           cd dist && sha256sum *.spk | tee SHA256SUMS
-      - uses: actions/attest-build-provenance@v2
+      - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
         with:
           subject-path: |
             dist/*.spk
             dist/SHA256SUMS
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: zt-syno-net-${{ env.ZEROTIER_VERSION }}-${{ env.PACKAGE_BUILD }}
           path: dist/
@@ -147,8 +167,8 @@ jobs:
       PACKAGE_BUILD: ${{ needs.meta.outputs.build }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: zt-syno-net-${{ env.ZEROTIER_VERSION }}-${{ env.PACKAGE_BUILD }}
           path: dist

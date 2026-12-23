@@ -1,0 +1,51 @@
+name: ci
+
+# Type check, tests and container image for every change. The ZeroTier package
+# has its own workflow (zt-syno-net.yml), the SynoCommunity recipe too (spksrc.yml).
+
+on:
+  push:
+    branches: [main, 'dev/**']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Guard against a hijacked package user, as root
+        run: npm run test:guard-root
+      - name: Shell scripts
+        run: |
+          shellcheck --version | sed -n 2p
+          git ls-files '*.sh' 'recipes/zt-syno-net/spk/bin/*' 'recipes/zt-syno-net/spk/scripts/*' \
+            | xargs shellcheck -s sh -S error
+
+  image:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: docker build -t spkforge .
+      - name: The container serves the catalog and the interface
+        run: |
+          docker run -d --name spkforge -p 8080:8080 --read-only --tmpfs /tmp --cap-drop ALL \
+            --security-opt no-new-privileges:true spkforge
+          for i in $(seq 30); do curl -fs http://127.0.0.1:8080/api/health && break; sleep 1; done
+          curl -fs 'http://127.0.0.1:8080/?arch=geminilake&major=7&minor=2&build=72806' | jq -e '.packages | length == 0'
+          curl -fs http://127.0.0.1:8080/guide | grep -q '<div id="root">'
+      - if: failure()
+        run: docker logs spkforge
