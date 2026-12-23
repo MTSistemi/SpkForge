@@ -45,13 +45,17 @@ guard that:
   no longer running. Until then the package does not start: a ZeroTier without the old identity
   would create a new one, and the node would come up under an address its networks do not know.
   If the old ZeroTier is still running, starting the package fails with a message saying so;
-- every 30 seconds starts the package when DSM wants it running and it is not.
+- every 30 seconds starts the package when DSM wants it running and it is not;
+- deletes its own task and exits when the package has been gone for 30 minutes, because
+  `synopkg uninstall` skips the uninstall wizard that would remove it.
 
 When it starts, the guard moves itself to the root cgroup: started from the install wizard it would
 otherwise belong to DSM's web server, and stop when that restarts.
 
 The guard's text lives **inside the task**, which DSM keeps root-owned: root never runs a file the
-package can modify. Inside the package, an unprivileged supervisor restarts ZeroTier when it stops
+package can modify. Root does not write in the package's directories either: it reads through a
+private copy that does not follow links, and the package user does the writing. The one change root
+makes to a package file is `setcap`, which refuses symbolic links. Inside the package, an unprivileged supervisor restarts ZeroTier when it stops
 or stops answering (it checks both the node status and the network list).
 
 ### Leaving a network
@@ -61,7 +65,15 @@ the other networks pause for a few seconds. The direct way (`zerotier-cli leave`
 is avoided on purpose: with ZeroTier 1.16 on DSM's 4.4 kernel it wedges the daemon until a
 restart, so do not use it over SSH either.
 
-Uninstalling removes the task. Identity and networks stay in `/var/packages/zt-syno-net/var`, so a
+### After an automatic update
+
+DSM skips the wizard in automatic updates, so ZeroTier is updated but the task keeps the previous
+guard. When the release notes say the guard changed, update by hand, or install the same version
+again with Manual Install, and type the DSM password.
+
+### Uninstalling
+
+The uninstall wizard removes the task. Identity and networks stay in `/var/packages/zt-syno-net/var`, so a
 reinstall keeps the same node ID.
 
 ## Use
@@ -82,5 +94,5 @@ sudo zerotier-cli listnetworks
   install), create it by hand: Triggered Task > User-defined script, user `root`, event `Boot-up`,
   then Run. Use the command shown in the install wizard: it copies the launcher to `/run`, checks
   its SHA-256 against this exact build and only then runs it, so root never runs a file the
-  package can change. The command changes with every build: after an upgrade, update the task.
+  package can change. The command changes when the guard changes: after such an upgrade, update the task.
   The automatic creation does all of this for you.

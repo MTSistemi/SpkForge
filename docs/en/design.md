@@ -52,18 +52,21 @@ Decision:
 
 - **No dependency on any other package** (Mattia, 2026-11-15): not SPM, not any privilege broker, no
   `install_dep_packages`. Only what DSM itself ships plus our own binaries.
-- **No dependency on SPM or any other privilege broker.** How our ZeroTier gets the rights it
-  needs (`/dev/net/tun`, network configuration) is an open design point, settled on a real NAS
-  before release; whatever we choose must not stop working on a date.
+- **No dependency on SPM or any other privilege broker.** Our ZeroTier gets the rights it
+  needs (`/dev/net/tun`, network configuration) from the boot-up task described in 3.3, which
+  has no expiry date.
 - **Packages reach DSM without `syno_signature.asc`.** DSM 7 gives it no trust, and the indexer
   rejects any SPK that carries one, so a re-signed upstream package cannot slip in.
 - **The MTSistemi signature lives in the supply chain**, where it can be verified by anyone:
   - every SPK we build gets a GitHub **build provenance attestation** (Sigstore, keyless,
     bound to the MTSistemi repository and workflow);
-  - every release carries a `SHA256SUMS` manifest with a detached signature made by the
-    MTSistemi release key;
-  - the server verifies both before a package is published, and the web interface shows the
-    result on every package page, with the commands to check it by hand.
+  - every release carries a `SHA256SUMS` manifest. A detached signature made by an MTSistemi
+    release key is planned: the key does not exist yet (section 6);
+  - when a release is imported, the server publishes a file only if its SHA-256 is in
+    `SHA256SUMS` and GitHub holds an attestation for that digest from the configured repository.
+    It trusts GitHub's answer over TLS and does not verify the Sigstore signature itself;
+  - the package page shows whether a file has a recorded attestation, with the command that
+    verifies the signature. A file uploaded by hand has none.
 - Integrity on the NAS side comes from what DSM does check: the `md5` and `size` in the catalog
   must match the downloaded file.
 
@@ -108,7 +111,8 @@ Selection rules:
 1. the package's INFO `arch` contains the platform, its family, or `noarch`;
 2. `os_min_ver` ≤ the NAS DSM version, and `os_max_ver`, when set, ≥ it;
 3. beta versions only when the channel is `beta`;
-4. among what is left, the highest version wins (Synology version ordering: `1.16.2-3` > `1.16.2-2`).
+4. among what is left, the highest version wins (Synology version ordering: `1.16.2-3` > `1.16.2-2`);
+5. with the same version, the file built for the NAS's CPU wins over the `noarch` one.
 
 ### 3.2 Web interface
 
@@ -124,8 +128,8 @@ Public side:
 Admin side (behind login):
 
 - upload an SPK, or import one from a GitHub release;
-- index status, verification results, rejected packages and why;
-- promote a version from beta to stable, withdraw a version;
+- rejected packages and why;
+- promote a version from beta to stable, withdraw a file and restore it;
 - download statistics per package, version, architecture and DSM build.
 
 ### 3.3 ZeroTier package: zt-syno-net
@@ -140,7 +144,9 @@ Admin side (behind login):
   password, one boot-up task owned by root that holds the text of a small guard: it loads `tun`,
   grants the capability after every install or upgrade, takes over the identity of a previous
   ZeroTier package (so the node ID does not change) and starts the package when DSM wants it.
-- Built in GitHub Actions on every new upstream tag, attested, signed, released.
+  Root never writes in the package's directories: the package user does.
+- Built and attested in GitHub Actions. A scheduled workflow watches for new upstream tags; the
+  release stays a deliberate step.
 
 Settled on real NASes in November 2026 (details in [zt-syno-net.md](zt-syno-net.md)):
 
@@ -148,13 +154,6 @@ Settled on real NASes in November 2026 (details in [zt-syno-net.md](zt-syno-net.
   privileged scripts and file capabilities inside third-party packages;
 - moving from the old `zerotier` package: a different package name, and the guard copies identity
   and networks from `/var/packages/zerotier/var` or `/volume1/@appdata/zerotier`.
-
-## 4. Repository rules
-
-- Code, identifiers, file names, comments, commit messages: English.
-- User-facing text (interface, documentation): English and Italian, kept in step.
-- Public repository under the `MTSistemi` GitHub account; commits authored as
-  `info@mtsistemi.it`.
 
 ### 3.4 Community publication
 
@@ -167,6 +166,13 @@ There the package is named `zerotier-one`, not `zt-syno-net`: with the same name
 would offer the SynoCommunity build as an upgrade of the SpkForge one (and back), with different
 package users. Each build takes over the other's identity, so a NAS can move between them.
 
+## 4. Repository rules
+
+- Code, identifiers, file names, comments, commit messages: English.
+- User-facing text (interface, documentation): English and Italian, kept in step.
+- Public repository under the `MTSistemi` GitHub account; commits authored as
+  `info@mtsistemi.it`.
+
 ## 5. Decisions taken
 
 - Name: **SpkForge**. Licence: **AGPL-3.0-or-later**, copyright MTSistemi. Contributions are
@@ -176,4 +182,5 @@ package users. Each build takes over the other's identity, so a NAS can move bet
 
 ## 6. Open decisions
 
-- MTSistemi release key: creating it is a deliberate step, done with Mattia.
+- MTSistemi release key: creating it is a deliberate step, done with Mattia. Until then a release
+  carries the GitHub attestation and `SHA256SUMS`, without a signature of ours.

@@ -5,7 +5,8 @@ English | [Italiano](README.it.md)
 A package source for Synology DSM 7, with a web interface, written from scratch.
 Its first package is ZeroTier, built from the latest upstream release.
 
-> Status: early development — not ready for use.
+Public instance: <https://spkforge.mtsistemi.it>. Files and checksums are also in the
+[releases](https://github.com/MTSistemi/SpkForge/releases).
 
 ## Why
 
@@ -22,7 +23,15 @@ and cannot mean on DSM 7.
 | `packages/server` | DSM Package Center endpoint, public and admin API |
 | `packages/web` | Web interface, English and Italian |
 | `recipes/zt-syno-net` | zt-syno-net: ZeroTier for every DSM 7 CPU ([docs](docs/en/zt-syno-net.md)) |
+| `contrib/spksrc` | The same package as a SynoCommunity recipe ([details](contrib/spksrc/README.md)) |
+| `tools/manual` | Demo instance, screenshots and PDF manuals |
 | `docs/en`, `docs/it` | Documentation |
+
+## Manuals
+
+The user manual and the technical manual are on the **Guide** page of every instance, in English
+and Italian, and there as PDF files too. Installation, upgrades, backup and the API are in the
+technical manual. The text is in `packages/web/src/guide/guide.json`.
 
 ## Development
 

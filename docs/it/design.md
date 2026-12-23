@@ -53,20 +53,22 @@ Decisione:
 
 - **Nessuna dipendenza da altri pacchetti** (Mattia, 15/11/2026): né SPM, né altri intermediari
   di privilegi, nessun `install_dep_packages`. Solo ciò che DSM fornisce più i nostri eseguibili.
-- **Nessuna dipendenza da SPM o da altri intermediari di privilegi.** Come il nostro ZeroTier
-  ottiene i diritti che gli servono (`/dev/net/tun`, configurazione di rete) è un punto aperto, da
-  chiudere su un NAS vero prima del rilascio; qualunque scelta non deve smettere di funzionare a
-  una data.
+- **Nessuna dipendenza da SPM o da altri intermediari di privilegi.** Il nostro ZeroTier
+  ottiene i diritti che gli servono (`/dev/net/tun`, configurazione di rete) dall'attività
+  all'avvio descritta in 3.3, che non ha scadenza.
 - **I pacchetti arrivano a DSM senza `syno_signature.asc`.** DSM 7 non le dà alcuna fiducia, e
   l'indicizzatore rifiuta qualunque SPK che ne contenga una, così un pacchetto upstream rifirmato
   non può passare.
 - **La firma MTSistemi sta nella filiera**, dove chiunque la può verificare:
   - ogni SPK che costruiamo riceve un'**attestazione di provenienza** GitHub (Sigstore, senza
     chiave, legata al repository e al workflow MTSistemi);
-  - ogni release porta un manifest `SHA256SUMS` con una firma separata fatta con la chiave di
-    rilascio MTSistemi;
-  - il server le verifica entrambe prima di pubblicare un pacchetto, e l'interfaccia web mostra
-    l'esito in ogni pagina di pacchetto, con i comandi per controllarlo a mano.
+  - ogni release porta un manifest `SHA256SUMS`. È prevista una firma separata fatta con una
+    chiave di rilascio MTSistemi: la chiave non esiste ancora (sezione 6);
+  - quando si importa una release, il server pubblica un file solo se il suo SHA-256 è in
+    `SHA256SUMS` e GitHub ha un'attestazione per quel digest dal repository configurato. Si fida
+    della risposta di GitHub via TLS e non verifica da sé la firma Sigstore;
+  - la pagina del pacchetto mostra se un file ha un'attestazione registrata, con il comando che
+    verifica la firma. Un file caricato a mano non ce l'ha.
 - L'integrità lato NAS viene da ciò che DSM controlla davvero: `md5` e `size` del catalogo devono
   corrispondere al file scaricato.
 
@@ -112,7 +114,8 @@ Regole di scelta:
 1. l'`arch` nell'INFO del pacchetto contiene la piattaforma, la sua famiglia oppure `noarch`;
 2. `os_min_ver` ≤ versione DSM del NAS e, se presente, `os_max_ver` ≥ quella versione;
 3. versioni beta solo quando il canale è `beta`;
-4. fra quelle rimaste vince la versione più alta (ordinamento Synology: `1.16.2-3` > `1.16.2-2`).
+4. fra quelle rimaste vince la versione più alta (ordinamento Synology: `1.16.2-3` > `1.16.2-2`);
+5. a parità di versione, il file per la CPU del NAS vince su quello `noarch`.
 
 ### 3.2 Interfaccia web
 
@@ -128,8 +131,8 @@ Lato pubblico:
 Lato amministrazione (dietro login):
 
 - caricare uno SPK, o importarlo da una release GitHub;
-- stato dell'indice, esiti delle verifiche, pacchetti rifiutati e perché;
-- promuovere una versione da beta a stabile, ritirare una versione;
+- pacchetti rifiutati e perché;
+- promuovere una versione da beta a stabile, ritirare un file e ripristinarlo;
 - statistiche di download per pacchetto, versione, architettura e build DSM.
 
 ### 3.3 Pacchetto ZeroTier: zt-syno-net
@@ -146,8 +149,10 @@ Lato amministrazione (dietro login):
   password dell'amministratore, una sola attività all'avvio eseguita da root, che contiene il testo
   di un piccolo guardiano: carica `tun`, concede la capability dopo ogni installazione o
   aggiornamento, prende l'identità di un pacchetto ZeroTier precedente (così il node ID non cambia)
-  e avvia il pacchetto quando DSM lo vuole acceso.
-- Costruiti in GitHub Actions a ogni nuovo tag upstream, attestati, firmati, rilasciati.
+  e avvia il pacchetto quando DSM lo vuole acceso. Root non scrive mai nelle cartelle del
+  pacchetto: lo fa l'utente del pacchetto.
+- Costruiti e attestati in GitHub Actions. Un workflow pianificato controlla se esce un nuovo tag
+  upstream; il rilascio resta un passo deliberato.
 
 Risolti su NAS veri a novembre 2026 (dettagli in [zt-syno-net.md](zt-syno-net.md)):
 
@@ -155,12 +160,6 @@ Risolti su NAS veri a novembre 2026 (dettagli in [zt-syno-net.md](zt-syno-net.md
   rifiuta script privilegiati e capability sui file dentro i pacchetti di terze parti;
 - passaggio dal vecchio pacchetto `zerotier`: nome di pacchetto diverso, e il guardiano copia
   identità e reti da `/var/packages/zerotier/var` o da `/volume1/@appdata/zerotier`.
-
-## 4. Regole del repository
-
-- Codice, identificatori, nomi dei file, commenti, messaggi di commit: inglese.
-- Testi per l'utente (interfaccia, documentazione): inglese e italiano, allineati.
-- Repository pubblico sull'account GitHub `MTSistemi`; commit con autore `info@mtsistemi.it`.
 
 ### 3.4 Pubblicazione nella community
 
@@ -174,6 +173,12 @@ proporrebbe la build di SynoCommunity come aggiornamento di quella di SpkForge (
 utenti del pacchetto diversi. Ciascuna build prende l'identità dell'altra, così un NAS può passare
 dall'una all'altra.
 
+## 4. Regole del repository
+
+- Codice, identificatori, nomi dei file, commenti, messaggi di commit: inglese.
+- Testi per l'utente (interfaccia, documentazione): inglese e italiano, allineati.
+- Repository pubblico sull'account GitHub `MTSistemi`; commit con autore `info@mtsistemi.it`.
+
 ## 5. Decisioni prese
 
 - Nome: **SpkForge**. Licenza: **AGPL-3.0-or-later**, copyright MTSistemi. I contributi si
@@ -183,4 +188,5 @@ dall'una all'altra.
 
 ## 6. Decisioni aperte
 
-- Chiave di rilascio MTSistemi: crearla è un passo deliberato, da fare con Mattia.
+- Chiave di rilascio MTSistemi: crearla è un passo deliberato, da fare con Mattia. Fino ad allora
+  una release porta l'attestazione GitHub e `SHA256SUMS`, senza una firma nostra.

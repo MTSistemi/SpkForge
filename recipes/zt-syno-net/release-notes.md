@@ -1,5 +1,18 @@
 ZeroTier One @ZEROTIER@ for Synology DSM 7, packaged by SpkForge. Italiano più sotto.
 
+## What is new
+
+- **32-bit NASes (armv7, i686) on DSM 7.0 and 7.1**: ZeroTier stayed OFFLINE because the C library
+  it was built with needs a newer kernel. These two builds now use one that works with DSM's.
+- **The root guard is stricter**: it no longer writes in the package's directories, so a
+  compromised package could not have it change other files of the NAS.
+- **The boot-up task no longer stays behind** after an uninstall from the command line: the guard
+  deletes it when the package has been gone for 30 minutes.
+
+**Upgrade by hand to get the new guard.** With automatic updates DSM does not show the password
+step: ZeroTier is updated, the boot-up task keeps the previous guard. Already updated? Install the
+same version again with Manual Install and type the DSM password.
+
 ## Which file
 
 | Your NAS | File |
@@ -44,6 +57,21 @@ this package is not made or endorsed by ZeroTier, Inc. Packaging: AGPL-3.0-or-la
 ---
 
 ZeroTier One @ZEROTIER@ per Synology DSM 7, impacchettato da SpkForge.
+
+## Novità
+
+- **NAS a 32 bit (armv7, i686) con DSM 7.0 e 7.1**: ZeroTier restava OFFLINE perché la libreria C
+  con cui era compilato richiede un kernel più recente. Queste due build ora ne usano una adatta al
+  kernel di DSM.
+- **Guardiano di root più severo**: non scrive più nelle cartelle del pacchetto, quindi un pacchetto
+  compromesso non potrebbe fargli modificare altri file del NAS.
+- **L'attività all'avvio non resta più** dopo una disinstallazione da riga di comando: il guardiano
+  la cancella quando il pacchetto manca da 30 minuti.
+
+**Per avere il nuovo guardiano serve un aggiornamento a mano.** Negli aggiornamenti automatici DSM
+non mostra il passo della password: ZeroTier si aggiorna, l'attività conserva il guardiano
+precedente. Se il NAS si è già aggiornato da solo, basta reinstallare la stessa versione con
+Installazione manuale e inserire la password DSM.
 
 ## Quale file
 

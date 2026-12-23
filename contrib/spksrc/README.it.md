@@ -10,6 +10,7 @@ community, non solo da SpkForge. Ricalca la struttura di spksrc:
 |---|---|
 | `cross/zerotier/` | compila ZeroTierOne (solo client, MPL-2.0) con i toolchain di Synology |
 | `spk/zerotier-one/` | il pacchetto: definizione del servizio, supervisore, wrapper della CLI, regola firewall, procedure guidate, app DSM, icona |
+| `mk/spksrc.spk/scheduled-task/texts/ita.json` | testi italiani per la procedura delle attività pianificate di spksrc |
 | `generate.ts` | rigenera icona, procedure guidate EN/IT, launcher del guardiano e app DSM dai sorgenti di SpkForge |
 
 Una volta accolta in spksrc, la ricetta ne segue la licenza (BSD-3-Clause).
@@ -36,13 +37,14 @@ niente come root:
 - il servizio gira come `sc-zerotier-one` (`SERVICE_USER = auto`) con `zerotier-one -U`, sotto un
   supervisore che lo riavvia se termina o smette di rispondere;
 - servono `/dev/net/tun` e `CAP_NET_ADMIN`/`CAP_NET_RAW` sul proprio eseguibile. DSM 7 non dà ai
-  pacchetti di terze parti alcun modo di ottenerli, quindi la procedura di installazione crea, con
-  la password dell'amministratore, una sola attività all'avvio eseguita da root. L'attività contiene
-  il testo di un piccolo guardiano, così root non esegue mai file che il pacchetto può modificare.
+  pacchetti di terze parti alcun modo di ottenerli, quindi il pacchetto usa il framework delle
+  attività pianificate di spksrc (`SCHEDULED_TASK_BOOTUP`): la sua procedura crea, con la password
+  dell'amministratore, una sola attività all'avvio eseguita da root, `zerotier-one-bootup`.
+  L'attività esegue un piccolo guardiano, che non scrive mai nelle cartelle del pacchetto.
   Il guardiano carica `tun`, ridà la capability dopo ogni installazione o aggiornamento, prende
   l'identità di un pacchetto ZeroTier precedente e avvia il pacchetto quando DSM lo vuole acceso.
-  La procedura di disinstallazione rimuove l'attività. Per chi preferisce creare l'attività a mano,
-  la procedura descrive anche la configurazione manuale;
+  Dopo una disinstallazione da riga di comando, che salta la procedura guidata, il guardiano
+  cancella l'attività quando il pacchetto manca da 30 minuti;
 - nessuna dipendenza da altri pacchetti, nessun intermediario di privilegi, nessuna firma che possa
   scadere.
 
@@ -50,17 +52,22 @@ niente come root:
 
 Il workflow `spksrc recipe` di questo repository copia la ricetta in un checkout pulito di spksrc
 e la compila nell'immagine ufficiale `ghcr.io/synocommunity/spksrc` per x64, aarch64, armv7 ed
-evansport (DSM 7.1) e x64 (DSM 7.2). A mano, in un checkout di spksrc:
+evansport (DSM 7.1) e x64 (DSM 7.2). Su comcerto2k (DSM 7.1) controlla che la ricetta venga
+rifiutata, perché il compilatore di quel toolchain è troppo vecchio per ZeroTier. A mano, in un checkout di spksrc:
 
 ```
 cp -r contrib/spksrc/cross/zerotier spksrc/cross/
 cp -r contrib/spksrc/spk/zerotier-one spksrc/spk/
+cp -r contrib/spksrc/mk/. spksrc/mk/
 cd spksrc && make setup
 make -C cross/zerotier digests
 make -C spk/zerotier-one arch-x64-7.2
 ```
 
 ## Prove fatte
+
+La ricetta sul framework delle attività pianificate non è ancora stata provata su un NAS. Le prove
+qui sotto riguardano la prima versione, che aveva una procedura propria.
 
 Il 16/11/2026, con la build spksrc x64-7.2 `zerotier-one_x64-7.2_1.16.2-1.spk` su DSM 7.2.2-72806
 (DS723+ virtuale), accanto alla build SpkForge `zt-syno-net` (ferma):
@@ -80,5 +87,6 @@ password dell'amministratore.
 
 ## Invio
 
-Non ancora inviata: aprire la pull request è una decisione di MTSistemi. Il testo proposto è in
-inglese, nel [README](README.md#submitting).
+Inviata in bozza: [SynoCommunity/spksrc#7794](https://github.com/SynoCommunity/spksrc/pull/7794).
+La ricetta si sviluppa in questa cartella. Quando cambia, il ramo della pull request si aggiorna da
+qui.

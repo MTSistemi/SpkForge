@@ -47,13 +47,17 @@ L'attività "zt-syno-net" avvia un piccolo guardiano che:
   vecchia identità ne creerebbe una nuova, e il nodo comparirebbe con un indirizzo sconosciuto
   alle sue reti. Se il vecchio ZeroTier è ancora acceso, l'avvio del pacchetto fallisce con un
   messaggio che lo spiega;
-- ogni 30 secondi avvia il pacchetto se DSM lo vuole acceso ed è fermo.
+- ogni 30 secondi avvia il pacchetto se DSM lo vuole acceso ed è fermo;
+- cancella la propria attività e termina quando il pacchetto manca da 30 minuti, perché
+  `synopkg uninstall` salta la procedura di disinstallazione che la rimuoverebbe.
 
 All'avvio il guardiano si sposta nel cgroup radice: avviato dalla procedura di installazione
 apparterrebbe altrimenti al web server di DSM, e si fermerebbe quando questo si riavvia.
 
 Il testo del guardiano sta **dentro l'attività**, conservata da DSM come root: root non esegue mai
-file che il pacchetto può modificare. Dentro il pacchetto, un supervisore senza privilegi riavvia
+file che il pacchetto può modificare. Root non scrive nemmeno nelle cartelle del pacchetto: legge
+attraverso una copia privata che non segue i link, e a scrivere è l'utente del pacchetto. L'unica
+modifica di root su un file del pacchetto è `setcap`, che rifiuta i link simbolici. Dentro il pacchetto, un supervisore senza privilegi riavvia
 ZeroTier se si ferma o smette di rispondere (controlla sia lo stato del nodo sia l'elenco delle
 reti).
 
@@ -64,7 +68,16 @@ interrompono per qualche secondo. La via diretta (`zerotier-cli leave` o l'API l
 proposito: con ZeroTier 1.16 sul kernel 4.4 di DSM blocca il daemon fino al riavvio, quindi non va
 usata nemmeno da SSH.
 
-La disinstallazione rimuove l'attività. Identità e reti restano in
+### Dopo un aggiornamento automatico
+
+Negli aggiornamenti automatici DSM salta la procedura guidata: ZeroTier si aggiorna, ma l'attività
+conserva il guardiano precedente. Quando le note di rilascio dicono che il guardiano è cambiato,
+l'aggiornamento va fatto a mano, oppure va reinstallata la stessa versione con Installazione
+manuale, inserendo la password DSM.
+
+### Disinstallazione
+
+La procedura di disinstallazione rimuove l'attività. Identità e reti restano in
 `/var/packages/zt-syno-net/var`, così una reinstallazione mantiene lo stesso node ID.
 
 ## Uso
@@ -86,5 +99,5 @@ sudo zerotier-cli listnetworks
   dall'utente, utente `root`, evento `Avvio`, poi Esegui. Il comando è quello mostrato dalla
   procedura di installazione: copia il launcher in `/run`, ne verifica lo SHA-256 rispetto a questa build e solo
   allora lo esegue, così root non esegue mai un file che il pacchetto può modificare. Il comando
-  cambia a ogni build: dopo un aggiornamento va aggiornata l'attività. La creazione automatica fa
+  cambia quando cambia il guardiano: dopo un aggiornamento di quel tipo va aggiornata l'attività. La creazione automatica fa
   tutto questo da sola.
