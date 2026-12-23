@@ -80,6 +80,7 @@ h3{font-size:12.5pt;line-height:1.3;margin:6mm 0 2mm;break-after:avoid}
 p{margin:2.5mm 0;orphans:3;widows:3}
 ul,ol{margin:2.5mm 0;padding-left:7mm}
 li{margin:1.4mm 0;break-inside:avoid}
+section ol{break-inside:avoid}
 ol>li::marker{font-weight:700;color:#a94a19}
 a{color:#a94a19}
 code{font-family:"Plex Mono","DejaVu Sans Mono",monospace;font-size:8.8pt;background:#ebe8e1;padding:0 .8mm;border-radius:.6mm;overflow-wrap:anywhere}
