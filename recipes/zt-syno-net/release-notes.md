@@ -9,9 +9,8 @@ ZeroTier One @ZEROTIER@ for Synology DSM 7, packaged by SpkForge. Italiano più 
 - **The boot-up task no longer stays behind** after an uninstall from the command line: the guard
   deletes it when the package has been gone for 30 minutes.
 
-**Upgrade by hand to get the new guard.** With automatic updates DSM does not show the password
-step: ZeroTier is updated, the boot-up task keeps the previous guard. Already updated? Install the
-same version again with Manual Install and type the DSM password.
+**Upgrade from Package Center and type the DSM password when asked**: that is what renews the guard.
+DSM does not install this package through automatic updates.
 
 ## Which file
 
@@ -68,10 +67,9 @@ ZeroTier One @ZEROTIER@ per Synology DSM 7, impacchettato da SpkForge.
 - **L'attività all'avvio non resta più** dopo una disinstallazione da riga di comando: il guardiano
   la cancella quando il pacchetto manca da 30 minuti.
 
-**Per avere il nuovo guardiano serve un aggiornamento a mano.** Negli aggiornamenti automatici DSM
-non mostra il passo della password: ZeroTier si aggiorna, l'attività conserva il guardiano
-precedente. Se il NAS si è già aggiornato da solo, basta reinstallare la stessa versione con
-Installazione manuale e inserire la password DSM.
+**L'aggiornamento va fatto dal Centro pacchetti, inserendo la password DSM quando richiesta**: è
+questo passo a rinnovare il guardiano. DSM non installa questo pacchetto con gli aggiornamenti
+automatici.
 
 ## Quale file
 

@@ -68,12 +68,13 @@ interrompono per qualche secondo. La via diretta (`zerotier-cli leave` o l'API l
 proposito: con ZeroTier 1.16 sul kernel 4.4 di DSM blocca il daemon fino al riavvio, quindi non va
 usata nemmeno da SSH.
 
-### Dopo un aggiornamento automatico
+### Aggiornamenti
 
-Negli aggiornamenti automatici DSM salta la procedura guidata: ZeroTier si aggiorna, ma l'attività
-conserva il guardiano precedente. Quando le note di rilascio dicono che il guardiano è cambiato,
-l'aggiornamento va fatto a mano, oppure va reinstallata la stessa versione con Installazione
-manuale, inserendo la password DSM.
+L'aggiornamento si fa dal Centro pacchetti: la procedura guidata rinnova l'attività quando il
+guardiano è cambiato, e chiede la password DSM. Gli aggiornamenti automatici di DSM non installano
+questo pacchetto, perché non dichiara `silent_upgrade`. Un aggiornamento da riga di comando
+(`synopkg install`) salta la procedura, quindi l'attività conserva il guardiano precedente: per
+rinnovarlo va reinstallata la stessa versione con Installazione manuale.
 
 ### Disinstallazione
 

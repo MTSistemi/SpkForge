@@ -303,7 +303,7 @@ const it: Strings = {
     s3name: 'Nome',
     s3loc: 'Posizione',
     s3d: 'Confermare con OK.',
-    note: 'I pacchetti compaiono poi nella sezione Community. DSM segnala che non sono verificati da Synology: l’avviso riguarda ogni sorgente di terze parti, perché DSM 7 non supporta più la firma dei pacchetti.',
+    note: 'I pacchetti compaiono poi nella sezione Comunità. DSM segnala che non sono verificati da Synology: l’avviso riguarda ogni sorgente di terze parti, perché DSM 7 non supporta più la firma dei pacchetti.',
   },
   trust: {
     label: 'Ogni pacchetto',

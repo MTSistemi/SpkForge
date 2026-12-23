@@ -65,11 +65,12 @@ the other networks pause for a few seconds. The direct way (`zerotier-cli leave`
 is avoided on purpose: with ZeroTier 1.16 on DSM's 4.4 kernel it wedges the daemon until a
 restart, so do not use it over SSH either.
 
-### After an automatic update
+### Upgrades
 
-DSM skips the wizard in automatic updates, so ZeroTier is updated but the task keeps the previous
-guard. When the release notes say the guard changed, update by hand, or install the same version
-again with Manual Install, and type the DSM password.
+Upgrade from Package Center: the wizard renews the task when the guard changed, and asks for the DSM
+password. DSM's automatic updates do not install this package, because it does not declare
+`silent_upgrade`. An upgrade from the command line (`synopkg install`) skips the wizard, so the task
+keeps the previous guard: install the same version again with Manual Install to renew it.
 
 ### Uninstalling
 
