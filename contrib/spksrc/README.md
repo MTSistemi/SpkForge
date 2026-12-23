@@ -63,20 +63,25 @@ make -C spk/zerotier-one arch-x64-7.2
 
 ## Tested
 
-The recipe on the scheduled-task framework has not been tried on a NAS yet. The tests below are of
-the first version, which had its own wizard.
+On 24/12/2026 the recipe on the scheduled-task framework was tried through Package Center on DSM
+7.2.2-72806 (virtual DS723+), with the spksrc x64-7.2 build `zerotier-one_x64-7.2_1.16.2-1.spk`. The
+SpkForge build `zt-syno-net` had been uninstalled just before, keeping its data:
 
-On 16/11/2026, with the spksrc x64-7.2 build `zerotier-one_x64-7.2_1.16.2-1.spk` on DSM 7.2.2-72806
-(virtual DS723+), next to the SpkForge build `zt-syno-net` (stopped):
+- new installation: task `zerotier-one-bootup` created by the wizard, service running 2 seconds after
+  the installation as `sc-zerotier-one`; the guard took over the node identity by itself, and the
+  network came up with the same address and MAC;
+- the DSM app opens and shows the node and its network; the NAS answers to ping over ZeroTier;
+- after `kill -9` of the daemon the supervisor starts it again;
+- the wizard's password field is not saved in the package's files or in the package logs;
+- upgrade (the same SPK installed again): ZeroTier stopped for 9 seconds, same identity, capability
+  granted again to the new binary;
+- uninstall, keeping the data: package and task removed, identity and networks kept.
 
-- new installation: package user `sc-zerotier-one`, DSM app registered, boot-up task created and
-  run; the guard took over the node identity by itself, the network came up with the same address
-  and MAC, and the guard left the cgroup of the process that started it;
-- upgrade (the same SPK installed again): the service came back by itself, same identity;
-- uninstall: package and boot-up task removed, the SpkForge build started again with its identity.
+Not tried yet: an upgrade to a higher version, a reboot of the NAS, the 32-bit and ARM builds and DSM
+7.1 on a real NAS.
 
-The install and upgrade wizards (same code) were tested through Package Center with the SpkForge
-build on DSM 7.2.2-72806 x86_64 and DSM 7.4-90075 ARMv8 (DS223), with the admin password.
+The first version of the recipe, which had its own wizard, passed the same three steps on 16/11/2026
+on the same system.
 
 ## Submitting
 

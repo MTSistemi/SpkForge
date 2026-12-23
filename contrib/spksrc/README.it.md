@@ -66,24 +66,27 @@ make -C spk/zerotier-one arch-x64-7.2
 
 ## Prove fatte
 
-La ricetta sul framework delle attività pianificate non è ancora stata provata su un NAS. Le prove
-qui sotto riguardano la prima versione, che aveva una procedura propria.
+Il 24/12/2026 la ricetta sul framework delle attività pianificate è stata provata dal Centro pacchetti
+su DSM 7.2.2-72806 (DS723+ virtuale), con la build spksrc x64-7.2
+`zerotier-one_x64-7.2_1.16.2-1.spk`. La build SpkForge `zt-syno-net` era stata disinstallata poco
+prima, conservando i dati:
 
-Il 16/11/2026, con la build spksrc x64-7.2 `zerotier-one_x64-7.2_1.16.2-1.spk` su DSM 7.2.2-72806
-(DS723+ virtuale), accanto alla build SpkForge `zt-syno-net` (ferma):
+- nuova installazione: attività `zerotier-one-bootup` creata dalla procedura, servizio in funzione 2
+  secondi dopo l'installazione come `sc-zerotier-one`; il guardiano ha preso da solo l'identità del
+  nodo e la rete è tornata con lo stesso indirizzo e MAC;
+- l'app DSM si apre e mostra il nodo e la sua rete; il NAS risponde al ping attraverso ZeroTier;
+- dopo un `kill -9` di ZeroTier il supervisore lo riavvia;
+- il campo password della procedura non viene salvato nei file del pacchetto né nei registri dei
+  pacchetti;
+- aggiornamento (lo stesso SPK installato di nuovo): ZeroTier fermo per 9 secondi, stessa identità,
+  permesso di rete ridato al nuovo eseguibile;
+- disinstallazione conservando i dati: pacchetto e attività rimossi, identità e reti rimaste.
 
-- nuova installazione: utente del pacchetto `sc-zerotier-one`, app DSM registrata, attività
-  all'avvio creata ed eseguita; il guardiano ha preso da solo l'identità del nodo, la rete è
-  tornata con lo stesso indirizzo e MAC, e il guardiano è uscito dal cgroup del processo che l'aveva
-  avviato;
-- aggiornamento (lo stesso SPK installato di nuovo): il servizio è ripartito da solo, stessa
-  identità;
-- disinstallazione: pacchetto e attività rimossi, la build SpkForge è ripartita con la sua
-  identità.
+Non ancora provati: l'aggiornamento a una versione superiore, il riavvio del NAS, le build a 32 bit e
+ARM e DSM 7.1 su un NAS vero.
 
-Le procedure di installazione e aggiornamento (stesso codice) sono state provate dal Centro
-pacchetti con la build SpkForge su DSM 7.2.2-72806 x86_64 e DSM 7.4-90075 ARMv8 (DS223), con la
-password dell'amministratore.
+La prima versione della ricetta, che aveva una procedura propria, ha superato gli stessi tre passaggi
+il 16/11/2026 sullo stesso sistema.
 
 ## Invio
 
