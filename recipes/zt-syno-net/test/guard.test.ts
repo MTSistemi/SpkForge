@@ -47,7 +47,8 @@ async function bench(body: (b: Bench) => Promise<void>): Promise<void> {
   };
   const procs: ChildProcess[] = [];
   const run = (cmd: string, args: string[]) => {
-    const p = spawn(cmd, args, { stdio: 'ignore' });
+    // Its own process group: stopping the guard must stop its children too.
+    const p = spawn(cmd, args, { stdio: 'ignore', detached: true });
     procs.push(p);
     return p;
   };
@@ -96,8 +97,14 @@ async function bench(body: (b: Bench) => Promise<void>): Promise<void> {
   try {
     await body({ root, pkg, old, sh, start, run, until, log });
   } finally {
-    for (const p of procs) p.kill('SIGKILL');
-    rmSync(root, { recursive: true, force: true });
+    for (const p of procs) {
+      const exited = p.exitCode !== null || p.signalCode !== null;
+      const gone = exited ? undefined : new Promise((done) => p.once('exit', done));
+      try { process.kill(-p.pid!, 'SIGKILL'); } catch { /* the whole group has ended */ }
+      await gone;
+    }
+    // A child of the guard, killed a moment ago, may still be closing a file here.
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   }
 }
 
