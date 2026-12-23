@@ -85,6 +85,6 @@ on the same system.
 
 ## Submitting
 
-Submitted as a draft: [SynoCommunity/spksrc#7794](https://github.com/SynoCommunity/spksrc/pull/7794).
+Submitted to SynoCommunity, under review: [SynoCommunity/spksrc#7794](https://github.com/SynoCommunity/spksrc/pull/7794).
 This folder is where the recipe is developed. When it changes, the pull request branch is updated
 from here.

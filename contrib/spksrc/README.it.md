@@ -90,6 +90,6 @@ il 16/11/2026 sullo stesso sistema.
 
 ## Invio
 
-Inviata in bozza: [SynoCommunity/spksrc#7794](https://github.com/SynoCommunity/spksrc/pull/7794).
+Inviata a SynoCommunity, in revisione: [SynoCommunity/spksrc#7794](https://github.com/SynoCommunity/spksrc/pull/7794).
 La ricetta si sviluppa in questa cartella. Quando cambia, il ramo della pull request si aggiorna da
 qui.
