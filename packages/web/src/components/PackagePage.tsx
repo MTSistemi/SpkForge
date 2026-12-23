@@ -14,8 +14,8 @@ import './PackagePage.css';
 /** Extra words for the setup call-out, where a package needs something specific. */
 const SETUP_NOTES: Record<string, Localized> = {
   'zt-syno-net': {
-    enu: "zt-syno-net needs a boot-up task run as root, created once in Control Panel → Task Scheduler: it loads tun and gives ZeroTier the network rights it needs. Run it again after every upgrade.",
-    ita: "zt-syno-net richiede un’attività all’avvio eseguita come root, da creare una volta in Pannello di controllo → Utilità di pianificazione: carica tun e dà a ZeroTier i permessi di rete che gli servono. Va rieseguita dopo ogni aggiornamento.",
+    enu: 'During installation DSM asks for the administrator password: it is needed to create the boot-up task that gives ZeroTier its network permission. No manual step is required afterwards. An older ZeroTier package must be uninstalled first: the node ID does not change.',
+    ita: 'Durante l’installazione DSM chiede la password dell’amministratore: serve a creare l’attività all’avvio che dà a ZeroTier il permesso di rete. Dopo non occorrono passaggi manuali. Un vecchio pacchetto ZeroTier va disinstallato prima: l’ID del nodo non cambia.',
   },
 };
 
@@ -76,6 +76,18 @@ export function PackagePage({ id }: { id: string }) {
     </div>
   );
 
+}
+
+/** The commit a version was built from, when every file of it agrees. */
+function BuiltFrom({ files }: { files: PackageVersion[] }) {
+  const { t } = useI18n();
+  const p = files[0]?.provenance;
+  if (!p || !p.repository.startsWith('https://github.com/') || files.some((f) => f.provenance?.commit !== p.commit)) return null;
+  return (
+    <a className="vgroup-commit" href={`${p.repository}/tree/${p.commit}`} rel="noopener noreferrer">
+      {t.page.builtFrom} <code translate="no">{p.commit.slice(0, 7)}</code>
+    </a>
+  );
 }
 
 function PackageBody({ pkg: p }: { pkg: Package }) {
@@ -151,6 +163,7 @@ function PackageBody({ pkg: p }: { pkg: Package }) {
                       <span className="mono vgroup-version">{group.version}</span>
                       {group.version === p.latestVersion && <span className="badge badge-stable">{t.page.latest}</span>}
                       <span className="vgroup-count">{t.page.files(group.files.length)}</span>
+                      <BuiltFrom files={group.files} />
                     </th>
                   </tr>
                   {group.files.map((v) => (
@@ -158,7 +171,9 @@ function PackageBody({ pkg: p }: { pkg: Package }) {
                       <td data-label={t.page.colFamily}>
                         <span className="vfam">{v.families.map((f) => t.families[f]).join(', ') || '—'}</span>
                         <span className="vfile mono" translate="no">{v.fileName}</span>
-                        <span className="vplat" title={v.arch.join(' ')}>{t.page.platforms(v.arch.filter((a) => !FAMILY_ORDER.includes(a as never)).length || 1)}</span>
+                        {!v.arch.includes('noarch') && (
+                          <span className="vplat" title={v.arch.join(' ')}>{t.page.platforms(v.arch.filter((a) => !FAMILY_ORDER.includes(a as never)).length || 1)}</span>
+                        )}
                       </td>
                       <td data-label={t.page.colChannel}>
                         <span className={`badge badge-${v.channel}`}>{t.channel[v.channel]}</span>

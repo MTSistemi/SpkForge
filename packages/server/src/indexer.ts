@@ -14,6 +14,15 @@ export interface IndexResult {
   unchanged: number;
 }
 
+/** What keeps these bytes out of the catalog; an empty list means they can be published. */
+export function checkSpk(bytes: Uint8Array): { code: string; message: string }[] {
+  try {
+    return validateSpk(readSpk(bytes));
+  } catch (error) {
+    return [{ code: 'unreadable', message: error instanceof Error ? error.message : String(error) }];
+  }
+}
+
 /** Index one file. Returns the problems that kept it out, or an empty list. */
 export function indexFile(store: Store, dir: string, fileName: string): { code: string; message: string }[] {
   const path = join(dir, fileName);

@@ -11,7 +11,8 @@ import { ErrorState, Skeleton } from '../components/States.tsx';
 import { dsmShort, formatBytes, formatDate, shortHash } from '../format.ts';
 import { useI18n } from '../i18n.tsx';
 import { Link } from '../router.tsx';
-import { admin, readToken, SPK_FILE_NAME, storeToken, uploadSpk, type Problem, type ReindexResult, type RejectedFile, type Stats } from './adminApi.ts';
+import { admin, readToken, SPK_FILE_NAME, storeToken, uploadSpk, type Problem, type ReindexResult, type RejectedFile, type Stats, type WithdrawnFile } from './adminApi.ts';
+import { ImportPanel, WithdrawnPanel } from './ReleasePanels.tsx';
 import './Admin.css';
 
 type Toast = { id: number; kind: 'ok' | 'bad'; text: string };
@@ -71,7 +72,7 @@ export function AdminPage({ info }: { info: Resource<Info> }) {
     );
   }
 
-  return <Console token={token} onSignOut={signOut} source={info.status === 'ok' ? info.data.source : `${location.origin}/`} />;
+  return <Console token={token} onSignOut={signOut} source={info.status === 'ok' ? info.data.source : `${location.origin}/`} repo={info.status === 'ok' ? info.data.import : null} />;
 }
 
 /* ------------------------------------------------------------------ */
@@ -139,9 +140,10 @@ interface Data {
   packages: Package[];
   rejected: RejectedFile[];
   stats: Stats;
+  withdrawn: WithdrawnFile[];
 }
 
-function Console({ token, onSignOut, source }: { token: string; onSignOut(message?: string): void; source: string }) {
+function Console({ token, onSignOut, source, repo }: { token: string; onSignOut(message?: string): void; source: string; repo: string | null }) {
   const { t, number } = useI18n();
   const [data, setData] = useState<Data | null>(null);
   const [loadError, setLoadError] = useState<string>('');
@@ -166,13 +168,14 @@ function Console({ token, onSignOut, source }: { token: string; onSignOut(messag
 
   const refresh = useCallback(async () => {
     try {
-      const [packages, rejected, stats] = await Promise.all([
+      const [packages, rejected, stats, withdrawn] = await Promise.all([
         getJson<Package[]>('/api/packages'),
         admin.rejected(token),
         admin.stats(token),
+        admin.withdrawn(token),
       ]);
       invalidate('/api/packages');
-      setData({ packages, rejected, stats });
+      setData({ packages, rejected, stats, withdrawn });
       setLoadError('');
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) onSignOut(t.admin.expired);
@@ -183,7 +186,7 @@ function Console({ token, onSignOut, source }: { token: string; onSignOut(messag
   useEffect(() => { void refresh(); }, [refresh]);
 
   const files = data?.packages.flatMap((p) => p.versions.map((v) => ({ pkg: p, v }))) ?? [];
-  const total = data?.stats.byPackage.reduce((sum, row) => sum + row.downloads, 0) ?? 0;
+  const total = data?.stats.total ?? 0;
 
   return (
     <div className="admin">
@@ -195,6 +198,7 @@ function Console({ token, onSignOut, source }: { token: string; onSignOut(messag
             <code className="admin-source" translate="no">{source}</code>
           </div>
           <nav className="admin-nav" aria-label={t.admin.title}>
+            {repo && <a href="#adm-import">{t.admin.sections.import}</a>}
             <a href="#adm-upload">{t.admin.sections.upload}</a>
             <a href="#adm-files">{t.admin.sections.files}</a>
             <a href="#adm-rejected">{t.admin.sections.rejected}</a>
@@ -219,12 +223,16 @@ function Console({ token, onSignOut, source }: { token: string; onSignOut(messag
           <div><dt>{t.admin.statsTotal}</dt><dd className="tabular">{data ? number(total) : <Skeleton width="2rem" height="1.6rem" />}</dd></div>
         </dl>
 
+        {repo && <ImportPanel token={token} repo={repo} onDone={refresh} fail={fail} toast={toast} />}
+
         <div className="admin-top">
           <Upload token={token} onDone={refresh} fail={fail} />
           <Maintenance token={token} onDone={refresh} fail={fail} toast={toast} />
         </div>
 
         <PublishedFiles files={data ? files : null} token={token} onDone={refresh} fail={fail} toast={toast} />
+
+        <WithdrawnPanel rows={data?.withdrawn ?? []} token={token} onDone={refresh} fail={fail} toast={toast} />
 
         <div className="admin-split">
           <Rejected rows={data?.rejected ?? null} />
@@ -303,7 +311,7 @@ function Upload({ token, onDone, fail }: { token: string; onDone(): Promise<void
       const { status, result } = await uploadSpk(token, item.file, (fraction) => {
         patch(item.id, fraction >= 1 ? { state: 'checking', progress: 1 } : { progress: fraction });
       });
-      patch(item.id, status === 201 ? { state: 'published', progress: 1 } : { state: 'rejected', problems: result.problems });
+      patch(item.id, status === 201 ? { state: 'published', progress: 1 } : { state: 'rejected', problems: result.problems, message: result.kept ? t.admin.kept : '' });
     } catch (error) {
       const status = error instanceof ApiError ? error.status : 0;
       if (status === 401) {
@@ -379,6 +387,7 @@ function Upload({ token, onDone, fail }: { token: string; onDone(): Promise<void
                   <progress className="upload-progress" max={1} value={item.state === 'checking' ? undefined : item.progress} aria-label={item.file.name} />
                 )}
                 {item.state === 'rejected' && <ProblemList problems={item.problems} />}
+                {item.state === 'rejected' && item.message && <p className="upload-msg">{item.message}</p>}
                 {item.state === 'failed' && <p className="upload-msg">{item.message}</p>}
               </li>
             ))}
@@ -614,7 +623,7 @@ function StatsPanel({ stats, total }: { stats: Stats | null; total: number }) {
       <header className="panel-head panel-head-row">
         <div>
           <h2 id="stats-title">{t.admin.statsTitle}</h2>
-          <p>{t.admin.statsTotal}</p>
+          <p>{stats ? t.admin.statsRecent(number(stats.recent)) : t.admin.statsTotal}</p>
         </div>
         <span className="stats-total tabular">{stats ? number(total) : '—'}</span>
       </header>
@@ -624,6 +633,12 @@ function StatsPanel({ stats, total }: { stats: Stats | null; total: number }) {
         <div className="stats">
           {stats.byPackage.length > 0 && (
             <Bars label={t.admin.byPackage} rows={stats.byPackage.map((r) => ({ key: r.id, label: r.id, value: r.downloads }))} />
+          )}
+          {stats.byVersion.length > 0 && (
+            <Bars label={t.admin.byVersion} rows={stats.byVersion.map((r) => ({ key: r.version, label: r.version, value: r.downloads }))} />
+          )}
+          {stats.byBuild.length > 0 && (
+            <Bars label={t.admin.byBuild} rows={stats.byBuild.map((r) => ({ key: r.build, label: r.build, value: r.downloads }))} />
           )}
           {stats.byPlatform.length > 0 ? (
             <Bars

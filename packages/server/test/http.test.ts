@@ -46,8 +46,8 @@ test('Package Center GET gets the newest fitting zt-syno-net, localised', async 
   assert.equal(packages[0]!.package, 'zt-syno-net');
   assert.equal(packages[0]!.version, '1.16.2-1');
   assert.match(packages[0]!.desc, /collega il NAS/);
-  // Both the x86_64 and the universal file fit; the per-family one is preferred (smaller).
-  assert.match(packages[0]!.link, /^https:\/\/spk\.example\.test\/packages\/zt-syno-net\/1\.16\.2-1\/zt-syno-net_(x86_64|universal)_1\.16\.2-1\.spk\?arch=geminilake/);
+  // Both the x86_64 and the universal file fit; the one built for the NAS is preferred (smaller).
+  assert.match(packages[0]!.link, /^https:\/\/spk\.example\.test\/packages\/zt-syno-net\/1\.16\.2-1\/zt-syno-net_x86_64_1\.16\.2-1\.spk\?arch=geminilake/);
 });
 
 test('Package Center POST works too, and unknown platforms get the universal package', async () => {
@@ -92,7 +92,7 @@ test('public API lists packages with families, versions and platforms', async ()
   const platforms = await (await fetch(`${base}/api/platforms`)).json() as { platform: string; family: string }[];
   assert.ok(platforms.some((p) => p.platform === 'rtd1619b' && p.family === 'armv8'));
   const preview = await (await fetch(`${base}/api/preview?platform=rtd1619b&build=72806`)).json() as { packages: { link: string }[] };
-  assert.match(preview.packages[0]!.link, /zt-syno-net_(armv8|universal)_/);
+  assert.match(preview.packages[0]!.link, /zt-syno-net_armv8_/);
 });
 
 test('admin API needs the token; uploads are validated and indexed', async () => {

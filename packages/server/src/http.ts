@@ -2,13 +2,17 @@
 // the web interface, admin API, and the static interface itself.
 // Plain node:http on purpose: no framework, small attack surface.
 
-import { createReadStream, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { open } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { extname, join, normalize, resolve, sep } from 'node:path';
+import { pipeline } from 'node:stream/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 import { compareVersions, familyOf, knownPlatforms, localized, type Family } from '@spkforge/spk';
 import { buildCatalog, parseDsmRequest, type CatalogOptions, type Channel } from './catalog.ts';
-import { indexFile, reindex, SPK_FILE_NAME } from './indexer.ts';
+import { Github, GithubError, type GithubConfig } from './github.ts';
+import { checkSpk, indexFile, reindex, SPK_FILE_NAME } from './indexer.ts';
 import { Store, type StoredVersion } from './store.ts';
 
 export interface ServerConfig {
@@ -22,6 +26,8 @@ export interface ServerConfig {
   adminToken?: string | undefined;
   distributor?: string;
   distributorUrl?: string;
+  /** Repository whose releases the admin may import; importing is off when unset. */
+  github?: GithubConfig | undefined;
   /** Largest accepted upload, bytes. */
   maxUploadBytes?: number;
 }
@@ -38,6 +44,8 @@ const MIME: Record<string, string> = {
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.pdf': 'application/pdf',
   '.ico': 'image/x-icon',
   '.json': 'application/json; charset=utf-8',
   '.woff2': 'font/woff2',
@@ -111,6 +119,7 @@ function versionView(v: StoredVersion, base: string) {
     size: v.size,
     md5: v.md5,
     sha256: v.sha256,
+    provenance: v.provenance ?? null,
     downloads: v.downloads,
     download: `${prefix}/${encodeURIComponent(v.fileName)}`,
     changelog: text(v.info, 'changelog'),
@@ -149,6 +158,72 @@ export function createSpkForgeServer(config: ServerConfig): SpkForgeServer {
   const maxUpload = config.maxUploadBytes ?? 512 * 1024 * 1024;
   const webDir = config.webDir && existsSync(join(config.webDir, 'index.html')) ? resolve(config.webDir) : undefined;
 
+  const withdrawnDir = resolve(config.dataDir, 'withdrawn');
+  const github = config.github ? new Github(config.github) : undefined;
+
+  const withdrawnFiles = () => (existsSync(withdrawnDir) ? readdirSync(withdrawnDir).filter((f) => SPK_FILE_NAME.test(f)).sort() : []);
+
+  /**
+   * Publish one SPK. A bad file is listed as rejected, but it never takes the
+   * place of a good one already published under the same name.
+   */
+  function publish(fileName: string, bytes: Uint8Array): { problems: { code: string; message: string }[]; kept: boolean } {
+    const problems = checkSpk(bytes);
+    if (problems.length > 0 && store.publishedHash(fileName)) return { problems, kept: true };
+    const tmp = join(packagesDir, `.${fileName}.upload`);
+    writeFileSync(tmp, bytes);
+    renameSync(tmp, join(packagesDir, fileName));
+    return { problems: indexFile(store, packagesDir, fileName), kept: false };
+  }
+
+  /** Send a published SPK, whole or in part, so a NAS can resume a download. */
+  async function sendSpk(req: IncomingMessage, res: ServerResponse, v: StoredVersion, count: () => void): Promise<void> {
+    const handle = await open(join(packagesDir, v.fileName)).catch(() => undefined);
+    if (!handle) throw new HttpError(404, 'not found');
+    try {
+      if ((await handle.stat()).size !== v.size) throw new HttpError(404, 'the file changed on disk: re-index');
+      const etag = `"${v.sha256}"`;
+      const headers: Record<string, string> = {
+        ...SECURITY_HEADERS,
+        'Content-Type': 'application/octet-stream',
+        'Content-Disposition': `attachment; filename="${v.fileName}"`,
+        'X-Checksum-Sha256': v.sha256,
+        'Cache-Control': 'public, max-age=3600',
+        'Accept-Ranges': 'bytes',
+        ETag: etag,
+      };
+      let start = 0;
+      let end = v.size - 1;
+      const ifRange = req.headers['if-range'];
+      const range = !ifRange || ifRange === etag ? /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '') : null;
+      const partial = range !== null && (range[1] !== '' || range[2] !== '');
+      if (partial) {
+        if (range[1] === '') start = Math.max(0, v.size - Number(range[2]));
+        else {
+          start = Number(range[1]);
+          if (range[2] !== '') end = Math.min(end, Number(range[2]));
+        }
+        if (start > end) {
+          send(res, 416, '', 'application/octet-stream', { 'Content-Range': `bytes */${v.size}` });
+          return;
+        }
+        headers['Content-Range'] = `bytes ${start}-${end}/${v.size}`;
+      }
+      headers['Content-Length'] = String(end - start + 1);
+      res.writeHead(partial ? 206 : 200, headers);
+      if (req.method === 'HEAD') {
+        res.end();
+        return;
+      }
+      // A resumed download is the same download.
+      if (start === 0) count();
+      // The client going away is not an error of ours.
+      await pipeline(handle.createReadStream({ start, end, autoClose: false }), res).catch(() => res.destroy());
+    } finally {
+      await handle.close();
+    }
+  }
+
   function baseUrl(req: IncomingMessage): string {
     if (config.baseUrl) return config.baseUrl.endsWith('/') ? config.baseUrl : `${config.baseUrl}/`;
     const proto = (req.headers['x-forwarded-proto'] as string | undefined)?.split(',')[0]?.trim() || 'http';
@@ -169,7 +244,11 @@ export function createSpkForgeServer(config: ServerConfig): SpkForgeServer {
     const relative = normalize(decodeURIComponent(urlPath)).replace(/^([/\\])+/, '');
     let path = resolve(webDir, relative);
     if (path !== webDir && !path.startsWith(webDir + sep)) return false;
-    if (!existsSync(path) || statSync(path).isDirectory()) path = join(webDir, 'index.html');
+    if (!existsSync(path) || statSync(path).isDirectory()) {
+      // Page addresses belong to the interface; a missing file is just missing.
+      if (/^\/(assets|guide)\/.*\.[a-z0-9]+$/.test(urlPath)) return false;
+      path = join(webDir, 'index.html');
+    }
     const type = MIME[extname(path)] ?? 'application/octet-stream';
     const immutable = /[/\\]assets[/\\]/.test(path);
     send(res, 200, readFileSync(path), type, {
@@ -180,8 +259,9 @@ export function createSpkForgeServer(config: ServerConfig): SpkForgeServer {
   }
 
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const url = new URL(req.url ?? '/', 'http://local');
-    const method = req.method ?? 'GET';
+    const url = new URL(`http://local${req.url ?? '/'}`);
+    // HEAD is GET without a body: node drops the body by itself.
+    const method = req.method === 'HEAD' ? 'GET' : req.method ?? 'GET';
     const path = url.pathname;
 
     // DSM Package Center: GET or POST on the source URL with NAS parameters.
@@ -212,27 +292,24 @@ export function createSpkForgeServer(config: ServerConfig): SpkForgeServer {
       if (!SPK_FILE_NAME.test(file)) throw new HttpError(404, 'not found');
       const v = store.findVersion(id, version, file);
       if (!v) throw new HttpError(404, 'not found');
-      store.recordDownload({
+      await sendSpk(req, res, v, () => store.recordDownload({
         fileName: v.fileName,
         platform: url.searchParams.get('arch') ?? 'web',
         build: url.searchParams.get('build') ?? '',
         unique: url.searchParams.get('unique') ?? '',
-      });
-      res.writeHead(200, {
-        ...SECURITY_HEADERS,
-        'Content-Type': 'application/octet-stream',
-        'Content-Length': String(v.size),
-        'Content-Disposition': `attachment; filename="${v.fileName}"`,
-        'X-Checksum-Sha256': v.sha256,
-        'Cache-Control': 'public, max-age=3600',
-      });
-      createReadStream(join(packagesDir, v.fileName)).pipe(res);
+      }));
+      return;
+    }
+
+    if (path === '/api/health' && method === 'GET') {
+      store.ping();
+      json(res, 200, { status: 'ok' });
       return;
     }
 
     // Public API for the interface.
     if (path === '/api/info' && method === 'GET') {
-      json(res, 200, { name: 'SpkForge', source: baseUrl(req), admin: Boolean(config.adminToken) });
+      json(res, 200, { name: 'SpkForge', source: baseUrl(req), admin: Boolean(config.adminToken), import: github?.repo ?? null });
       return;
     }
     if (path === '/api/packages' && method === 'GET') {
@@ -268,6 +345,7 @@ export function createSpkForgeServer(config: ServerConfig): SpkForgeServer {
     if (path.startsWith('/api/admin/')) {
       if (!config.adminToken) throw new HttpError(404, 'admin API disabled');
       if (!tokenMatches(req.headers.authorization, config.adminToken)) {
+        await delay(500); // slows guessing down; the token is long and random anyway
         throw new HttpError(401, 'missing or wrong admin token');
       }
       const upload = /^\/api\/admin\/packages\/([^/]+)$/.exec(path);
@@ -275,19 +353,16 @@ export function createSpkForgeServer(config: ServerConfig): SpkForgeServer {
         const fileName = decodeURIComponent(upload[1]!);
         if (!SPK_FILE_NAME.test(fileName)) throw new HttpError(400, 'file name must look like name_arch_1.0-1.spk');
         const body = await readBody(req, maxUpload);
-        const tmp = join(packagesDir, `.${fileName}.upload`);
-        writeFileSync(tmp, body);
-        renameSync(tmp, join(packagesDir, fileName));
-        const problems = indexFile(store, packagesDir, fileName);
-        json(res, problems.length === 0 ? 201 : 422, { fileName, published: problems.length === 0, problems });
+        const { problems, kept } = publish(fileName, body);
+        json(res, problems.length === 0 ? 201 : 422, { fileName, published: problems.length === 0, problems, kept });
         return;
       }
       const withdraw = /^\/api\/admin\/packages\/([^/]+)$/.exec(path);
       if (withdraw && method === 'DELETE') {
         const fileName = decodeURIComponent(withdraw[1]!);
         if (!SPK_FILE_NAME.test(fileName) || !existsSync(join(packagesDir, fileName))) throw new HttpError(404, 'no such file');
-        mkdirSync(join(config.dataDir, 'withdrawn'), { recursive: true });
-        renameSync(join(packagesDir, fileName), join(config.dataDir, 'withdrawn', fileName));
+        mkdirSync(withdrawnDir, { recursive: true });
+        renameSync(join(packagesDir, fileName), join(withdrawnDir, fileName));
         store.forget(fileName);
         json(res, 200, { fileName, withdrawn: true });
         return;
@@ -298,6 +373,49 @@ export function createSpkForgeServer(config: ServerConfig): SpkForgeServer {
         if (wanted !== 'stable' && wanted !== 'beta') throw new HttpError(400, 'channel must be stable or beta');
         if (!store.setChannel(decodeURIComponent(channel[1]!), wanted)) throw new HttpError(404, 'no such file');
         json(res, 200, { channel: wanted });
+        return;
+      }
+      if (path === '/api/admin/withdrawn' && method === 'GET') {
+        json(res, 200, withdrawnFiles().map((fileName) => ({ fileName, size: statSync(join(withdrawnDir, fileName)).size })));
+        return;
+      }
+      const restore = /^\/api\/admin\/withdrawn\/([^/]+)\/restore$/.exec(path);
+      if (restore && method === 'POST') {
+        const fileName = decodeURIComponent(restore[1]!);
+        if (!SPK_FILE_NAME.test(fileName) || !existsSync(join(withdrawnDir, fileName))) throw new HttpError(404, 'no such file');
+        if (existsSync(join(packagesDir, fileName))) throw new HttpError(409, 'a file with this name is already published');
+        renameSync(join(withdrawnDir, fileName), join(packagesDir, fileName));
+        const problems = indexFile(store, packagesDir, fileName);
+        // It was withdrawn for a reason: only beta subscribers see it until it is promoted.
+        if (problems.length === 0) store.setChannel(fileName, 'beta');
+        json(res, 200, { fileName, published: problems.length === 0, problems });
+        return;
+      }
+      if (path === '/api/admin/releases' && method === 'GET') {
+        if (!github) throw new HttpError(404, 'importing from GitHub is off');
+        // A withdrawn file was imported too: importing again would bring it back.
+        const known = new Set([...store.versions().map((v) => v.fileName), ...withdrawnFiles()]);
+        json(res, 200, (await github.releases()).map((r) => ({ ...r, imported: r.files.every((f) => known.has(f.fileName)) })));
+        return;
+      }
+      if (path === '/api/admin/import' && method === 'POST') {
+        if (!github) throw new HttpError(404, 'importing from GitHub is off');
+        const body = JSON.parse((await readBody(req, 4096)).toString('utf8') || '{}') as { tag?: unknown; channel?: unknown };
+        const { tag, channel: target = 'stable' } = body;
+        if (typeof tag !== 'string' || !Github.validTag(tag)) throw new HttpError(400, 'tag is not a release tag');
+        if (target !== 'stable' && target !== 'beta') throw new HttpError(400, 'channel must be stable or beta');
+        const files = (await github.fetchRelease(tag, maxUpload)).map(({ fileName, bytes, provenance, problems }) => {
+          if (!bytes || !provenance) return { fileName, status: 'rejected', problems };
+          const sha256 = createHash('sha256').update(bytes).digest('hex');
+          const same = store.publishedHash(fileName) === sha256;
+          const result = same ? { problems: [] } : publish(fileName, bytes);
+          if (result.problems.length > 0) return { fileName, status: 'rejected', problems: result.problems };
+          store.setProvenance(sha256, provenance);
+          // A file already published keeps the channel the admin gave it.
+          if (!same) store.setChannel(fileName, target);
+          return { fileName, status: same ? 'unchanged' : 'published', problems: [] };
+        });
+        json(res, 200, { tag, channel: target, files });
         return;
       }
       if (path === '/api/admin/reindex' && method === 'POST') {
@@ -322,7 +440,9 @@ export function createSpkForgeServer(config: ServerConfig): SpkForgeServer {
 
   const server = createServer((req, res) => {
     handle(req, res).catch((error: unknown) => {
-      const status = error instanceof HttpError ? error.status : error instanceof SyntaxError ? 400 : 500;
+      const status = error instanceof HttpError ? error.status
+        : error instanceof GithubError ? 502
+        : error instanceof SyntaxError || error instanceof URIError || (error as { code?: string }).code === 'ERR_INVALID_URL' ? 400 : 500;
       const message = status === 500 ? 'internal error' : (error as Error).message;
       if (status === 500) console.error(error);
       if (!res.headersSent) json(res, status, { error: message });

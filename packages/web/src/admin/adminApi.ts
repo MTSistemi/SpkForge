@@ -1,7 +1,7 @@
 // Admin API client. The token lives in sessionStorage only (gone when the tab
 // closes) and travels as a Bearer header on every /api/admin/* call.
 
-import { ApiError, getJson } from '../api.ts';
+import { ApiError, getJson, type Channel } from '../api.ts';
 
 const TOKEN_KEY = 'spkforge.adminToken';
 
@@ -9,9 +9,19 @@ export const SPK_FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,180}\.spk$/;
 
 export interface Problem { code: string; message: string }
 export interface RejectedFile { fileName: string; problems: Problem[]; indexedAt: number }
-export interface Stats { byPackage: { id: string; downloads: number }[]; byPlatform: { platform: string; downloads: number }[] }
+export interface Stats {
+  total: number;
+  recent: number;
+  byPackage: { id: string; downloads: number }[];
+  byVersion: { version: string; downloads: number }[];
+  byPlatform: { platform: string; downloads: number }[];
+  byBuild: { build: string; downloads: number }[];
+}
+export interface Release { tag: string; name: string; publishedAt: string; prerelease: boolean; imported: boolean; files: { fileName: string; size: number }[] }
+export interface ImportResult { tag: string; channel: Channel; files: { fileName: string; status: 'published' | 'unchanged' | 'rejected'; problems: Problem[] }[] }
+export interface WithdrawnFile { fileName: string; size: number }
 export interface ReindexResult { indexed: string[]; rejected: { fileName: string; problems: Problem[] }[]; removed: string[]; unchanged: number }
-export interface UploadResult { fileName: string; published: boolean; problems: Problem[] }
+export interface UploadResult { fileName: string; published: boolean; problems: Problem[]; kept?: boolean }
 
 export function readToken(): string {
   try {
@@ -40,6 +50,12 @@ export function adminCall<T>(token: string, path: string, init: RequestInit = {}
 export const admin = {
   rejected: (token: string) => adminCall<RejectedFile[]>(token, 'rejected'),
   stats: (token: string) => adminCall<Stats>(token, 'stats'),
+  releases: (token: string) => adminCall<Release[]>(token, 'releases'),
+  importRelease: (token: string, tag: string, channel: Channel) =>
+    adminCall<ImportResult>(token, 'import', { method: 'POST', body: JSON.stringify({ tag, channel }) }),
+  withdrawn: (token: string) => adminCall<WithdrawnFile[]>(token, 'withdrawn'),
+  restore: (token: string, fileName: string) =>
+    adminCall<{ published: boolean }>(token, `withdrawn/${encodeURIComponent(fileName)}/restore`, { method: 'POST' }),
   reindex: (token: string) => adminCall<ReindexResult>(token, 'reindex', { method: 'POST' }),
   withdraw: (token: string, fileName: string) =>
     adminCall<{ withdrawn: boolean }>(token, `packages/${encodeURIComponent(fileName)}`, { method: 'DELETE' }),

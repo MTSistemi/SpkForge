@@ -5,6 +5,7 @@
 //   SPKFORGE_HOST         listen address                            default 0.0.0.0
 //   SPKFORGE_BASE_URL     public URL, e.g. https://spk.example.com/ default: from the request
 //   SPKFORGE_ADMIN_TOKEN  bearer token for /api/admin               default: admin API off
+//   SPKFORGE_GITHUB_REPO  owner/name whose releases can be imported default: importing off
 //   SPKFORGE_WEB          built web interface directory             default packages/web/dist
 
 import { fileURLToPath } from 'node:url';
@@ -18,6 +19,7 @@ const app = createSpkForgeServer({
   webDir: env.SPKFORGE_WEB ?? webDefault,
   baseUrl: env.SPKFORGE_BASE_URL,
   adminToken: env.SPKFORGE_ADMIN_TOKEN,
+  github: env.SPKFORGE_GITHUB_REPO ? { repo: env.SPKFORGE_GITHUB_REPO } : undefined,
 });
 
 const port = Number(env.SPKFORGE_PORT ?? 8080);

@@ -1,0 +1,186 @@
+{
+  "admin-files.en": [
+    1126,
+    470
+  ],
+  "admin-files.it": [
+    1126,
+    470
+  ],
+  "admin-home.en": [
+    1180,
+    194
+  ],
+  "admin-home.it": [
+    1180,
+    229
+  ],
+  "admin-import.en": [
+    1128,
+    377
+  ],
+  "admin-import.it": [
+    1128,
+    377
+  ],
+  "admin-imported.en": [
+    1128,
+    607
+  ],
+  "admin-imported.it": [
+    1128,
+    607
+  ],
+  "admin-login.en": [
+    444,
+    469
+  ],
+  "admin-login.it": [
+    444,
+    469
+  ],
+  "admin-maintenance.en": [
+    388,
+    566
+  ],
+  "admin-maintenance.it": [
+    388,
+    566
+  ],
+  "admin-rejected.en": [
+    568,
+    345
+  ],
+  "admin-rejected.it": [
+    568,
+    324
+  ],
+  "admin-restore.en": [
+    1128,
+    263
+  ],
+  "admin-restore.it": [
+    1128,
+    263
+  ],
+  "admin-stats.en": [
+    568,
+    660
+  ],
+  "admin-stats.it": [
+    568,
+    660
+  ],
+  "admin-upload.en": [
+    748,
+    297
+  ],
+  "admin-upload.it": [
+    748,
+    297
+  ],
+  "admin-uploaded.en": [
+    748,
+    548
+  ],
+  "admin-uploaded.it": [
+    748,
+    548
+  ],
+  "admin-withdraw.en": [
+    1126,
+    189
+  ],
+  "admin-withdraw.it": [
+    1126,
+    189
+  ],
+  "app-denied.en": [
+    900,
+    609
+  ],
+  "app-denied.it": [
+    900,
+    628
+  ],
+  "app-join.en": [
+    900,
+    523
+  ],
+  "app-join.it": [
+    900,
+    523
+  ],
+  "app-leave-confirm.en": [
+    834,
+    127
+  ],
+  "app-leave-confirm.it": [
+    834,
+    180
+  ],
+  "app-leave.en": [
+    834,
+    89
+  ],
+  "app-leave.it": [
+    834,
+    89
+  ],
+  "app.en": [
+    900,
+    523
+  ],
+  "app.it": [
+    900,
+    523
+  ],
+  "fit.en": [
+    1180,
+    467
+  ],
+  "fit.it": [
+    1180,
+    467
+  ],
+  "home.en": [
+    1180,
+    1129
+  ],
+  "home.it": [
+    1180,
+    1160
+  ],
+  "language.en": [
+    1180,
+    166
+  ],
+  "language.it": [
+    1180,
+    166
+  ],
+  "package.en": [
+    1180,
+    549
+  ],
+  "package.it": [
+    1180,
+    579
+  ],
+  "verify.en": [
+    642,
+    573
+  ],
+  "verify.it": [
+    642,
+    595
+  ],
+  "versions.en": [
+    1127,
+    685
+  ],
+  "versions.it": [
+    1127,
+    685
+  ]
+}

@@ -7,7 +7,16 @@ export type Family = 'x86_64' | 'armv8' | 'armv7' | 'i686' | 'noarch';
 export type Channel = 'stable' | 'beta';
 export interface Localized { enu: string; ita: string }
 
-export interface Info { name: string; source: string; admin: boolean }
+export interface Info {
+  name: string;
+  source: string;
+  admin: boolean;
+  /** GitHub repository whose releases can be imported, null when off. */
+  import: string | null;
+}
+
+/** Where a file was built, from its GitHub attestation. */
+export interface Provenance { repository: string; workflow: string; ref: string; commit: string }
 
 export interface PackageVersion {
   version: string;
@@ -19,6 +28,7 @@ export interface PackageVersion {
   size: number;
   md5: string;
   sha256: string;
+  provenance: Provenance | null;
   downloads: number;
   download: string;
   changelog: Localized;

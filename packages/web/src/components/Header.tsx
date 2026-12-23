@@ -44,6 +44,7 @@ export function Header({ theme, onTheme, variant = 'public' }: HeaderProps) {
             <Link href="/#packages">{t.nav.packages}</Link>
             <Link href="/#add">{t.nav.add}</Link>
             <Link href="/#verify">{t.nav.verify}</Link>
+            <Link href="/guide">{t.nav.guide}</Link>
           </nav>
         )}
 
@@ -76,6 +77,7 @@ export function Header({ theme, onTheme, variant = 'public' }: HeaderProps) {
           <Link href="/#add">{t.nav.add}</Link>
           <Link href="/#packages">{t.nav.packages}</Link>
           <Link href="/#verify">{t.nav.verify}</Link>
+          <Link href="/guide">{t.nav.guide}</Link>
         </div>
       </nav>
     )}

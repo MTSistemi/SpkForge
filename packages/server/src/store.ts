@@ -9,6 +9,24 @@ export interface StoredVersion extends CatalogVersion {
   sha256: string;
   mtimeMs: number;
   indexedAt: number;
+  provenance?: Provenance | undefined;
+}
+
+/** Where a file was built, from its GitHub attestation. */
+export interface Provenance {
+  repository: string;
+  workflow: string;
+  ref: string;
+  commit: string;
+}
+
+export interface DownloadStats {
+  total: number;
+  recent: number;
+  byPackage: { id: string; downloads: number }[];
+  byVersion: { version: string; downloads: number }[];
+  byPlatform: { platform: string; downloads: number }[];
+  byBuild: { build: string; downloads: number }[];
 }
 
 export interface RejectedFile {
@@ -55,6 +73,13 @@ CREATE TABLE IF NOT EXISTS downloads (
   model       TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS downloads_file ON downloads(file_name, at);
+CREATE TABLE IF NOT EXISTS provenance (
+  sha256      TEXT PRIMARY KEY,
+  repository  TEXT NOT NULL,
+  workflow    TEXT NOT NULL,
+  ref         TEXT NOT NULL,
+  commit_id   TEXT NOT NULL
+);
 `;
 
 const RECENT_MS = 30 * 24 * 3600 * 1000;
@@ -74,6 +99,10 @@ interface VersionRow {
   indexed_at: number;
   downloads: number;
   recent: number;
+  repository: string | null;
+  workflow: string | null;
+  ref: string | null;
+  commit_id: string | null;
 }
 
 export class Store {
@@ -138,8 +167,9 @@ export class Store {
       SELECT v.file_name, v.id, v.version, v.arch, v.info, v.size, v.md5, v.sha256, v.channel,
              v.icon256 IS NOT NULL AS has_icon256, v.mtime_ms, v.indexed_at,
              (SELECT COUNT(*) FROM downloads d WHERE d.file_name = v.file_name) AS downloads,
-             (SELECT COUNT(*) FROM downloads d WHERE d.file_name = v.file_name AND d.at >= ?) AS recent
-      FROM versions v ORDER BY v.id, v.file_name
+             (SELECT COUNT(*) FROM downloads d WHERE d.file_name = v.file_name AND d.at >= ?) AS recent,
+             p.repository, p.workflow, p.ref, p.commit_id
+      FROM versions v LEFT JOIN provenance p ON p.sha256 = v.sha256 ORDER BY v.id, v.file_name
     `).all(since) as unknown as VersionRow[];
     return rows.map((row) => ({
       fileName: row.file_name,
@@ -156,7 +186,24 @@ export class Store {
       recentDownloads: row.recent,
       mtimeMs: row.mtime_ms,
       indexedAt: row.indexed_at,
+      provenance: row.repository && row.workflow && row.ref && row.commit_id
+        ? { repository: row.repository, workflow: row.workflow, ref: row.ref, commit: row.commit_id } : undefined,
     }));
+  }
+
+  /** SHA-256 of a published file, undefined when that name is not published. */
+  publishedHash(fileName: string): string | undefined {
+    return (this.db.prepare('SELECT sha256 FROM versions WHERE file_name = ?').get(fileName) as { sha256: string } | undefined)?.sha256;
+  }
+
+  setProvenance(sha256: string, p: Provenance): void {
+    this.db.prepare('INSERT OR REPLACE INTO provenance (sha256, repository, workflow, ref, commit_id) VALUES (?, ?, ?, ?, ?)')
+      .run(sha256, p.repository, p.workflow, p.ref, p.commit);
+  }
+
+  /** Throws when the database does not answer. */
+  ping(): void {
+    this.db.prepare('SELECT 1').get();
   }
 
   findVersion(id: string, version: string, fileName: string): StoredVersion | undefined {
@@ -183,14 +230,20 @@ export class Store {
       .run(event.fileName, Date.now(), event.platform.slice(0, 40), event.build.slice(0, 12), event.unique.slice(0, 80));
   }
 
-  downloadStats(): { byPackage: { id: string; downloads: number }[]; byPlatform: { platform: string; downloads: number }[] } {
-    const byPackage = this.db.prepare(`
-      SELECT v.id AS id, COUNT(d.at) AS downloads FROM versions v LEFT JOIN downloads d ON d.file_name = v.file_name
-      GROUP BY v.id ORDER BY downloads DESC
-    `).all() as { id: string; downloads: number }[];
-    const byPlatform = this.db.prepare(`
-      SELECT platform, COUNT(*) AS downloads FROM downloads GROUP BY platform ORDER BY downloads DESC
-    `).all() as { platform: string; downloads: number }[];
-    return { byPackage, byPlatform };
+  downloadStats(): DownloadStats {
+    const rows = <T>(sql: string, ...args: number[]) => this.db.prepare(sql).all(...args) as unknown as T[];
+    const count = (since: number) => (this.db.prepare('SELECT COUNT(*) AS n FROM downloads WHERE at >= ?').get(since) as { n: number }).n;
+    return {
+      total: count(0),
+      recent: count(Date.now() - RECENT_MS),
+      byPackage: rows(`
+        SELECT v.id AS id, COUNT(d.at) AS downloads FROM versions v LEFT JOIN downloads d ON d.file_name = v.file_name
+        GROUP BY v.id ORDER BY downloads DESC`),
+      byVersion: rows(`
+        SELECT v.version AS version, COUNT(d.at) AS downloads FROM versions v JOIN downloads d ON d.file_name = v.file_name
+        GROUP BY v.version ORDER BY downloads DESC LIMIT 12`),
+      byPlatform: rows('SELECT platform, COUNT(*) AS downloads FROM downloads GROUP BY platform ORDER BY downloads DESC LIMIT 30'),
+      byBuild: rows("SELECT build, COUNT(*) AS downloads FROM downloads WHERE build <> '' GROUP BY build ORDER BY downloads DESC LIMIT 12"),
+    };
   }
 }

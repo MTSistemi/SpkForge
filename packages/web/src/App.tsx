@@ -13,6 +13,8 @@ import { useTheme } from './theme.ts';
 
 // The control room is only for the operator: keep it out of the public bundle.
 const AdminPage = lazy(() => import('./admin/AdminPage.tsx').then((m) => ({ default: m.AdminPage })));
+// The manuals are a lot of text: loaded when opened.
+const GuidePage = lazy(() => import('./guide/GuidePage.tsx').then((m) => ({ default: m.GuidePage })));
 
 function NotFound() {
   const { t } = useI18n();
@@ -54,6 +56,11 @@ export function App() {
           </>
         )}
         {route.name === 'package' && <PackagePage key={route.id} id={route.id} />}
+        {route.name === 'guide' && (
+          <Suspense fallback={<div className="wrap" style={{ paddingBlock: '3rem' }}>{t.state.loading}</div>}>
+            <GuidePage />
+          </Suspense>
+        )}
         {route.name === 'admin' && (
           <Suspense fallback={<div className="wrap" style={{ paddingBlock: '3rem' }}>{t.state.loading}</div>}>
             <AdminPage info={info} />

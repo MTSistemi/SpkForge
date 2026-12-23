@@ -1,4 +1,4 @@
-// Minimal History API router: "/", "/p/<id>", "/admin". Paths under /packages/
+// Minimal History API router: "/", "/p/<id>", "/guide", "/admin". Paths under /packages/
 // belong to the server (downloads), so the interface never uses them.
 
 import { useEffect, useState, type AnchorHTMLAttributes, type MouseEvent } from 'react';
@@ -6,6 +6,7 @@ import { useEffect, useState, type AnchorHTMLAttributes, type MouseEvent } from 
 export type Route =
   | { name: 'home' }
   | { name: 'package'; id: string }
+  | { name: 'guide' }
   | { name: 'admin' }
   | { name: 'notFound' };
 
@@ -13,6 +14,7 @@ export function parseRoute(pathname: string): Route {
   if (pathname === '/' || pathname === '') return { name: 'home' };
   const pkg = /^\/p\/([^/]+)\/?$/.exec(pathname);
   if (pkg) return { name: 'package', id: decodeURIComponent(pkg[1]!) };
+  if (/^\/guide\/?$/.test(pathname)) return { name: 'guide' };
   if (/^\/admin\/?$/.test(pathname)) return { name: 'admin' };
   return { name: 'notFound' };
 }

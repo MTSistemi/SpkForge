@@ -105,13 +105,18 @@ export function fits(version: CatalogVersion, request: DsmRequest): boolean {
   return true;
 }
 
-/** Newest fitting version per package id, ordered by display name. */
+/**
+ * Newest fitting version per package id, ordered by display name. Of two files
+ * of the same version, the one built for the NAS wins over a noarch one, which
+ * carries every CPU and is several times larger.
+ */
 export function selectVersions(versions: readonly CatalogVersion[], request: DsmRequest): CatalogVersion[] {
   const best = new Map<string, CatalogVersion>();
   for (const candidate of versions) {
     if (!fits(candidate, request)) continue;
     const current = best.get(candidate.id);
-    if (!current || compareVersions(candidate.version, current.version) > 0) best.set(candidate.id, candidate);
+    const newer = current ? compareVersions(candidate.version, current.version) : 1;
+    if (newer > 0 || (newer === 0 && current!.arch.includes('noarch') && !candidate.arch.includes('noarch'))) best.set(candidate.id, candidate);
   }
   return [...best.values()].sort((a, b) =>
     (localized(a.info, 'displayname', 'enu') ?? a.id).localeCompare(localized(b.info, 'displayname', 'enu') ?? b.id));
