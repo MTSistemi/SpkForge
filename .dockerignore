@@ -11,5 +11,7 @@ docs
 contrib
 recipes
 tools
+!tools/manual
+tools/manual/out
 *.log
 .env

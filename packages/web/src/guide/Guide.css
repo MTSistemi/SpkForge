@@ -49,6 +49,8 @@
 .guide-section h3 { font: 600 1.125rem/1.35 var(--font-display); margin: 1.75rem 0 0.5rem; }
 .guide-section p { margin-block: 0.7rem; line-height: 1.65; }
 .guide-section ul, .guide-section ol { margin-block: 0.7rem; padding-left: 1.6rem; line-height: 1.6; }
+.guide-section ul { list-style: disc; }
+.guide-section ol { list-style: decimal; }
 .guide-section li { margin-block: 0.4rem; }
 .guide-section ol > li::marker { font-weight: 700; color: var(--ember); }
 .guide-section :not(pre) > code {

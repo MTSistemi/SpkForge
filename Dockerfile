@@ -10,9 +10,20 @@ FROM node:24-bookworm-slim AS build
 WORKDIR /src
 COPY package.json package-lock.json tsconfig.base.json ./
 COPY packages packages
+COPY tools/manual tools/manual
 RUN npm ci --no-audit --no-fund \
  && npm run build -w @spkforge/web \
+ && node tools/manual/build.ts /src/manual \
  && npm prune --omit=dev --no-audit --no-fund
+
+# The PDF manuals, from the same text as the Guide page.
+FROM python:3.13-slim-bookworm AS manuals
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core \
+ && rm -rf /var/lib/apt/lists/* \
+ && pip install --no-cache-dir weasyprint==70.0
+COPY --from=build /src /src
+RUN mkdir /pdf && for f in /src/manual/*.html; do weasyprint "$f" "/pdf/$(basename "$f" .html).pdf" || exit 1; done
 
 FROM node:24-bookworm-slim
 LABEL org.opencontainers.image.title="SpkForge" \
@@ -32,6 +43,7 @@ COPY --from=build /src/packages/server/package.json packages/server/package.json
 COPY --from=build /src/packages/server/src packages/server/src
 COPY --from=build /src/packages/web/package.json packages/web/package.json
 COPY --from=build /src/packages/web/dist packages/web/dist
+COPY --from=manuals /pdf packages/web/dist/guide
 RUN mkdir -p /data && chown node:node /data
 USER node
 VOLUME /data

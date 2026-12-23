@@ -15,3 +15,6 @@ coverage/
 # Server data of a local docker compose deployment
 /deploy/data/
 /deploy/.env
+
+# Manuals as HTML, input of WeasyPrint
+/tools/manual/out/
