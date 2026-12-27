@@ -2,7 +2,7 @@
 // the web interface, admin API, and the static interface itself.
 // Plain node:http on purpose: no framework, small attack surface.
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { createHash, timingSafeEqual } from 'node:crypto';
@@ -357,9 +357,14 @@ export function createSpkForgeServer(config: ServerConfig): SpkForgeServer {
     }
     const nasArchive = /^\/api\/nasforge\/archives\/([^/]+)$/.exec(path);
     if (nasforge && nasArchive && method === 'GET') {
-      const bytes = nasforge.archive(nasArchive[1]!);
-      if (!bytes) throw new HttpError(404, 'no such archive');
-      send(res, 200, bytes, 'application/gzip', { 'Cache-Control': 'public, max-age=86400', 'X-Checksum-Sha256': nasArchive[1]! });
+      const file = nasforge.archive(nasArchive[1]!);
+      if (!file) throw new HttpError(404, 'no such archive');
+      res.writeHead(200, {
+        ...SECURITY_HEADERS, 'Content-Type': 'application/gzip', 'Content-Length': String(statSync(file).size),
+        'Cache-Control': 'public, max-age=86400', 'X-Checksum-Sha256': nasArchive[1]!,
+      });
+      // Never whole in memory; the client going away is not an error of ours.
+      await pipeline(createReadStream(file), res).catch(() => res.destroy());
       return;
     }
 

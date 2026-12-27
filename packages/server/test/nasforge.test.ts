@@ -125,6 +125,29 @@ test('a release of NASforge needs its archive, which is served only while the re
   assert.equal((await fetch(`${base}/api/nasforge/archives/..%2F..%2Fspkforge.db`)).status, 404);
 });
 
+test('a program for the NAS has one archive for each architecture, all of them uploaded first', async () => {
+  const arm = Buffer.from('built for arm64'), intel = Buffer.from('built for amd64');
+  const of = (b: Buffer) => ({ sha256: createHash('sha256').update(b).digest('hex'), size: b.length });
+  const part = (archives: unknown, extra: object = {}) => seal({ ...app('4.5.0-1', extra), kind: 'part', id: 'quantum-backup', archives });
+  assert.deepEqual(await codes(await post('', part(undefined))), ['nasforge-document']);
+  assert.deepEqual(await codes(await post('', part({ arm64: of(arm) }))), ['nasforge-document']);
+  assert.deepEqual(await codes(await post('', part({ arm64: of(arm), amd64: { ...of(intel), size: 257 * 1024 * 1024 } }))), ['nasforge-document']);
+  const good = part({ arm64: of(arm), amd64: of(intel) });
+  await post('/archives', arm);
+  assert.deepEqual(await codes(await post('?channel=stable', good)), ['nasforge-archive']);
+  await post('/archives', intel);
+  assert.equal((await post('?channel=stable', good)).status, 201);
+  for (const b of [arm, intel]) {
+    const got = await fetch(`${base}/api/nasforge/archives/${of(b).sha256}`);
+    assert.equal(got.headers.get('content-length'), String(b.length));
+    assert.deepEqual(Buffer.from(await got.arrayBuffer()), b);
+  }
+  // An app may bring its images the same way, and then the same rules hold.
+  assert.deepEqual(await codes(await post('', seal(app('3.0-1', { archives: { arm64: of(arm) } })))), ['nasforge-document']);
+  await post('/quantum-backup/4.5.0-1/withdraw');
+  assert.equal((await fetch(`${base}/api/nasforge/archives/${of(arm).sha256}`)).status, 404);
+});
+
 test('Synology NASes never see any of this', async () => {
   const { packages } = await (await fetch(`${base}/?arch=geminilake&major=7&minor=2&build=72806`)).json() as { packages: unknown[] };
   assert.deepEqual(packages, []);

@@ -6,7 +6,7 @@
 // signature again. A server someone broke into cannot make a package up.
 
 import { createHash, createPublicKey, verify, type KeyObject } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { compareVersions } from '@spkforge/spk';
@@ -15,8 +15,9 @@ import type { Channel } from './catalog.ts';
 export const NASFORGE_TYPE = 'application/vnd.mtsistemi.nasforge.package+json';
 /** Largest accepted envelope, bytes. */
 export const MAX_ENVELOPE = 256 * 1024;
-/** Largest accepted archive of NASforge itself: the NAS refuses more than this. */
-export const MAX_ARCHIVE = 64 * 1024 * 1024;
+/** Largest accepted archive of NASforge itself, and of a program for a NAS: the NAS refuses more than this. */
+const MAX_SYSTEM = 64 * 1024 * 1024;
+export const MAX_ARCHIVE = 256 * 1024 * 1024;
 
 export interface Envelope {
   payloadType: string;
@@ -26,9 +27,13 @@ export interface Envelope {
 
 interface Texts { it: string; en: string }
 
+interface Archive { sha256: string; size: number }
+/** app: containers. part: a program that works on the NAS itself. system: NASforge. */
+type Kind = 'app' | 'part' | 'system';
+
 interface NasforgeDocument {
   format: number;
-  kind: 'app' | 'system';
+  kind: Kind;
   id: string;
   version: string;
   needs?: string;
@@ -40,13 +45,15 @@ interface NasforgeDocument {
   color?: string;
   license?: string;
   website?: string;
-  archive?: { sha256: string; size: number };
+  archive?: Archive;
+  /** One for each architecture. */
+  archives?: Record<string, Archive>;
 }
 
 export interface NasforgeVersion {
   id: string;
   version: string;
-  kind: 'app' | 'system';
+  kind: Kind;
   channel: Channel;
   withdrawn: boolean;
   keyId: string;
@@ -97,23 +104,32 @@ export function parseKeys(text: string): Map<string, KeyObject> {
 const isTexts = (v: unknown): v is Texts =>
   typeof v === 'object' && v !== null && typeof (v as Texts).it === 'string' && typeof (v as Texts).en === 'string';
 
+const isArchive = (a: Archive | undefined, max: number): boolean =>
+  Boolean(a) && SHA256.test(String(a!.sha256)) && Number.isSafeInteger(a!.size) && a!.size >= 1 && a!.size <= max;
+const archivesOf = (d: NasforgeDocument): Archive[] =>
+  d.kind === 'system' ? [d.archive!] : Object.values(d.archives ?? {});
+
 /** What is wrong with a document that carries a good signature. */
 function problemsOf(d: NasforgeDocument): NasforgeProblem[] {
   const bad = (message: string): NasforgeProblem[] => [{ code: 'nasforge-document', message }];
   if (typeof d !== 'object' || d === null || d.format !== 1) return bad('format is not 1');
-  if (d.kind !== 'app' && d.kind !== 'system') return bad('kind is neither app nor system');
+  if (d.kind !== 'app' && d.kind !== 'part' && d.kind !== 'system') return bad('kind is neither app nor part nor system');
   if (typeof d.id !== 'string' || !ID.test(d.id)) return bad('id');
   if (typeof d.version !== 'string' || !VERSION.test(d.version)) return bad('version');
   if (d.needs !== undefined && (typeof d.needs !== 'string' || !VERSION.test(d.needs))) return bad('needs');
   if (d.kind === 'system') {
-    const a = d.archive;
     if (d.id !== 'nasforge') return bad('a system document is called nasforge');
-    if (!a || !SHA256.test(String(a.sha256)) || !Number.isSafeInteger(a.size) || a.size < 1 || a.size > MAX_ARCHIVE) return bad('archive');
+    if (!isArchive(d.archive, MAX_SYSTEM)) return bad('archive');
     return [];
   }
   // The names a system release uses are not for packages.
   if (d.id === 'nasforge') return bad('id');
   if (!Array.isArray(d.arch) || d.arch.length === 0 || !d.arch.every((a) => a === 'arm64' || a === 'amd64')) return bad('arch');
+  if (d.kind === 'part' || d.archives !== undefined) {
+    const a = d.archives;
+    if (typeof a !== 'object' || a === null || Object.keys(a).sort().join() !== [...d.arch].sort().join()) return bad('archives need one entry for each architecture');
+    if (!Object.values(a).every((x) => isArchive(x, MAX_ARCHIVE))) return bad('archives');
+  }
   if (!isTexts(d.name) || !isTexts(d.description)) return bad('name and description need it and en');
   if (typeof d.website !== 'string' || !d.website.startsWith('https://')) return bad('website');
   return [];
@@ -161,7 +177,7 @@ export class Nasforge {
     const problems = problemsOf(d);
     if (problems.length > 0) return reject(problems);
     const { id, version } = d;
-    if (d.archive && d.kind === 'system' && !existsSync(this.archivePath(d.archive.sha256))) {
+    if (!archivesOf(d).every((a) => existsSync(this.archivePath(a.sha256)) && statSync(this.archivePath(a.sha256)).size === a.size)) {
       return reject([{ code: 'nasforge-archive', message: 'upload the archive first' }], id, version);
     }
     const known = this.db.prepare('SELECT envelope FROM nasforge WHERE id = ? AND version = ?').get(id, version) as { envelope: string } | undefined;
@@ -256,12 +272,12 @@ export class Nasforge {
     return sha256;
   }
 
-  /** An archive, only when a release that is still out announces it. */
-  archive(sha256: string): Buffer | undefined {
+  /** Path of an archive, only when a release that is still out announces it. */
+  archive(sha256: string): string | undefined {
     if (!SHA256.test(sha256)) return undefined;
-    const announced = this.rows().some(({ view, envelope }) => !view.withdrawn && view.kind === 'system'
-      && (JSON.parse(Buffer.from(envelope.payload, 'base64').toString('utf8')) as NasforgeDocument).archive?.sha256 === sha256);
+    const announced = this.rows().some(({ view, envelope }) => !view.withdrawn
+      && archivesOf(JSON.parse(Buffer.from(envelope.payload, 'base64').toString('utf8')) as NasforgeDocument).some((a) => a.sha256 === sha256));
     const path = this.archivePath(sha256);
-    return announced && existsSync(path) ? readFileSync(path) : undefined;
+    return announced && existsSync(path) ? path : undefined;
   }
 }

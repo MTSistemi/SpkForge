@@ -20,7 +20,7 @@ export interface Info {
 export interface NasforgePackage {
   id: string;
   version: string;
-  kind: 'app' | 'system';
+  kind: 'app' | 'part' | 'system';
   channel: Channel;
   withdrawn: boolean;
   keyId: string;

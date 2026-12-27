@@ -17,7 +17,7 @@ export function NasforgePage() {
     document.title = `${t.nasforge.title} — SpkForge`;
     return () => { document.title = 'SpkForge — package source for Synology DSM 7'; };
   }, [t]);
-  const apps = list.status === 'ok' ? list.data.filter((p) => p.kind === 'app') : [];
+  const apps = list.status === 'ok' ? list.data.filter((p) => p.kind !== 'system') : [];
 
   return (
     <section className="section" aria-labelledby="nasforge-title">
