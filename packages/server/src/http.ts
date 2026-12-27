@@ -13,6 +13,7 @@ import { compareVersions, familyOf, knownPlatforms, localized, type Family } fro
 import { buildCatalog, parseDsmRequest, type CatalogOptions, type Channel } from './catalog.ts';
 import { Github, GithubError, type GithubConfig } from './github.ts';
 import { checkSpk, indexFile, reindex, SPK_FILE_NAME } from './indexer.ts';
+import { MAX_ARCHIVE, MAX_ENVELOPE, Nasforge, parseKeys } from './nasforge.ts';
 import { Store, type StoredVersion } from './store.ts';
 
 export interface ServerConfig {
@@ -28,6 +29,8 @@ export interface ServerConfig {
   distributorUrl?: string;
   /** Repository whose releases the admin may import; importing is off when unset. */
   github?: GithubConfig | undefined;
+  /** Public keys of NASforge packages, "keyid:base64"; that catalog is off when unset. */
+  nasforgeKeys?: string | undefined;
   /** Largest accepted upload, bytes. */
   maxUploadBytes?: number;
 }
@@ -159,6 +162,7 @@ export function createSpkForgeServer(config: ServerConfig): SpkForgeServer {
   const webDir = config.webDir && existsSync(join(config.webDir, 'index.html')) ? resolve(config.webDir) : undefined;
 
   const withdrawnDir = resolve(config.dataDir, 'withdrawn');
+  const nasforge = config.nasforgeKeys ? new Nasforge(store.db, config.dataDir, parseKeys(config.nasforgeKeys)) : undefined;
   const github = config.github ? new Github(config.github) : undefined;
 
   const withdrawnFiles = () => (existsSync(withdrawnDir) ? readdirSync(withdrawnDir).filter((f) => SPK_FILE_NAME.test(f)).sort() : []);
@@ -309,7 +313,7 @@ export function createSpkForgeServer(config: ServerConfig): SpkForgeServer {
 
     // Public API for the interface.
     if (path === '/api/info' && method === 'GET') {
-      json(res, 200, { name: 'SpkForge', source: baseUrl(req), admin: Boolean(config.adminToken), import: github?.repo ?? null });
+      json(res, 200, { name: 'SpkForge', source: baseUrl(req), admin: Boolean(config.adminToken), import: github?.repo ?? null, nasforge: Boolean(nasforge) });
       return;
     }
     if (path === '/api/packages' && method === 'GET') {
@@ -338,6 +342,24 @@ export function createSpkForgeServer(config: ServerConfig): SpkForgeServer {
         package_update_channel: url.searchParams.get('channel') ?? 'stable',
       });
       json(res, 200, buildCatalog(store.versions(), parseDsmRequest(params), catalogOptions(req)));
+      return;
+    }
+
+    // NASforge: its own catalog, never part of what a Synology NAS is told.
+    if (nasforge && path === '/api/nasforge/catalog' && method === 'GET') {
+      const ask = (key: string) => url.searchParams.get(key) ?? '';
+      json(res, 200, { packages: nasforge.offered({ arch: ask('arch'), version: ask('version'), channel: ask('channel') }).map((p) => p.envelope) });
+      return;
+    }
+    if (nasforge && path === '/api/nasforge/packages' && method === 'GET') {
+      json(res, 200, nasforge.offered().map((p) => p.view));
+      return;
+    }
+    const nasArchive = /^\/api\/nasforge\/archives\/([^/]+)$/.exec(path);
+    if (nasforge && nasArchive && method === 'GET') {
+      const bytes = nasforge.archive(nasArchive[1]!);
+      if (!bytes) throw new HttpError(404, 'no such archive');
+      send(res, 200, bytes, 'application/gzip', { 'Cache-Control': 'public, max-age=86400', 'X-Checksum-Sha256': nasArchive[1]! });
       return;
     }
 
@@ -416,6 +438,34 @@ export function createSpkForgeServer(config: ServerConfig): SpkForgeServer {
           return { fileName, status: same ? 'unchanged' : 'published', problems: [] };
         });
         json(res, 200, { tag, channel: target, files });
+        return;
+      }
+      if (nasforge && path === '/api/admin/nasforge' && method === 'GET') {
+        json(res, 200, nasforge.versions());
+        return;
+      }
+      if (nasforge && path === '/api/admin/nasforge' && method === 'POST') {
+        const target = (url.searchParams.get('channel') ?? 'beta') as Channel;
+        if (target !== 'stable' && target !== 'beta') throw new HttpError(400, 'channel must be stable or beta');
+        const result = nasforge.publish(await readBody(req, MAX_ENVELOPE), target);
+        json(res, result.status === 'published' ? 201 : result.status === 'unchanged' ? 200 : 422, result);
+        return;
+      }
+      if (nasforge && path === '/api/admin/nasforge/archives' && method === 'POST') {
+        json(res, 201, { sha256: nasforge.saveArchive(await readBody(req, MAX_ARCHIVE)) });
+        return;
+      }
+      const nasVersion = /^\/api\/admin\/nasforge\/([^/]+)\/([^/]+)\/(channel|withdraw|restore)$/.exec(path);
+      if (nasforge && nasVersion && method === 'POST') {
+        const [id, version, action] = nasVersion.slice(1).map((part) => decodeURIComponent(part)) as [string, string, string];
+        let done: boolean;
+        if (action === 'channel') {
+          const wanted = JSON.parse((await readBody(req, 4096)).toString('utf8') || '{}').channel as Channel;
+          if (wanted !== 'stable' && wanted !== 'beta') throw new HttpError(400, 'channel must be stable or beta');
+          done = nasforge.setChannel(id, version, wanted);
+        } else done = nasforge.setWithdrawn(id, version, action === 'withdraw');
+        if (!done) throw new HttpError(404, 'no such version');
+        json(res, 200, { id, version });
         return;
       }
       if (path === '/api/admin/reindex' && method === 'POST') {

@@ -6,3 +6,4 @@ export { Store, type DownloadStats, type Provenance, type StoredVersion, type Re
 export { Github, type GithubConfig, type ReleaseSummary } from './github.ts';
 export { checkSpk, reindex, indexFile, SPK_FILE_NAME, type IndexResult } from './indexer.ts';
 export { createSpkForgeServer, type ServerConfig, type SpkForgeServer } from './http.ts';
+export { Nasforge, parseKeys, NASFORGE_TYPE, type NasforgeVersion } from './nasforge.ts';

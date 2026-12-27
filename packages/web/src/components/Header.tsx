@@ -15,9 +15,11 @@ interface HeaderProps {
   onTheme(choice: ThemeChoice): void;
   /** Admin pages show their own nav instead of the public anchors. */
   variant?: 'public' | 'admin';
+  /** This server also has the packages of NASforge. */
+  nasforge?: boolean;
 }
 
-export function Header({ theme, onTheme, variant = 'public' }: HeaderProps) {
+export function Header({ theme, onTheme, variant = 'public', nasforge = false }: HeaderProps) {
   const { t, lang, setLang } = useI18n();
   const langs: { id: Lang; label: string; name: string }[] = [
     { id: 'it', label: 'IT', name: 'Italiano' },
@@ -44,6 +46,7 @@ export function Header({ theme, onTheme, variant = 'public' }: HeaderProps) {
             <Link href="/#packages">{t.nav.packages}</Link>
             <Link href="/#add">{t.nav.add}</Link>
             <Link href="/#verify">{t.nav.verify}</Link>
+            {nasforge && <Link href="/nasforge">NASforge</Link>}
             <Link href="/guide">{t.nav.guide}</Link>
           </nav>
         )}
@@ -77,6 +80,7 @@ export function Header({ theme, onTheme, variant = 'public' }: HeaderProps) {
           <Link href="/#add">{t.nav.add}</Link>
           <Link href="/#packages">{t.nav.packages}</Link>
           <Link href="/#verify">{t.nav.verify}</Link>
+          {nasforge && <Link href="/nasforge">NASforge</Link>}
           <Link href="/guide">{t.nav.guide}</Link>
         </div>
       </nav>

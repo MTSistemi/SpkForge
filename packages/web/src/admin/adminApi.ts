@@ -1,7 +1,7 @@
 // Admin API client. The token lives in sessionStorage only (gone when the tab
 // closes) and travels as a Bearer header on every /api/admin/* call.
 
-import { ApiError, getJson, type Channel } from '../api.ts';
+import { ApiError, getJson, type Channel, type NasforgePackage } from '../api.ts';
 
 const TOKEN_KEY = 'spkforge.adminToken';
 
@@ -53,6 +53,20 @@ export const admin = {
   releases: (token: string) => adminCall<Release[]>(token, 'releases'),
   importRelease: (token: string, tag: string, channel: Channel) =>
     adminCall<ImportResult>(token, 'import', { method: 'POST', body: JSON.stringify({ tag, channel }) }),
+  nasforge: (token: string) => adminCall<NasforgePackage[]>(token, 'nasforge'),
+  /** 422 carries the reasons, so it is an answer here and not an error. */
+  publishNasforge: async (token: string, file: File): Promise<{ problems: Problem[] }> => {
+    const response = await fetch('/api/admin/nasforge', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: file });
+    const body = (await response.json()) as { problems?: Problem[]; error?: string };
+    if (!body.problems) throw new ApiError(response.status, body.error ?? response.statusText);
+    return { problems: body.problems };
+  },
+  nasforgeArchive: (token: string, file: File) => adminCall<{ sha256: string }>(token, 'nasforge/archives', { method: 'POST', body: file, headers: { 'Content-Type': 'application/gzip' } }),
+  nasforgeAction: (token: string, id: string, version: string, action: 'channel' | 'withdraw' | 'restore', channel?: Channel) =>
+    adminCall<{ id: string }>(token, `nasforge/${encodeURIComponent(id)}/${encodeURIComponent(version)}/${action}`, {
+      method: 'POST',
+      ...(channel ? { body: JSON.stringify({ channel }) } : {}),
+    }),
   withdrawn: (token: string) => adminCall<WithdrawnFile[]>(token, 'withdrawn'),
   restore: (token: string, fileName: string) =>
     adminCall<{ published: boolean }>(token, `withdrawn/${encodeURIComponent(fileName)}/restore`, { method: 'POST' }),

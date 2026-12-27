@@ -81,6 +81,14 @@ const en = {
     beta: 'Beta available',
   },
 
+  nasforge: {
+    kicker: 'NASforge',
+    title: 'Packages for NASforge',
+    lead: 'Add-on packages for NASforge, the NAS software by MT Sistemi. They install from the Package Center of NASforge, which checks the signature of each one, and do not run on Synology DSM.',
+    empty: 'No packages have been published yet.',
+    website: 'Project site',
+  },
+
   verify: {
     kicker: 'Verification',
     title: 'Verifying the files',
@@ -232,6 +240,12 @@ const en = {
     channelSet: (f: string, c: string) => `${f} moved to the ${c} channel.`,
     channelOf: (f: string) => `Channel of ${f}`,
 
+    nasforgeTitle: 'NASforge packages',
+    nasforgeLead: 'Signed .dsse.json files made with nfpkg, and the archive of a NASforge release. New versions go to the beta channel first.',
+    nasforgeUpload: 'Upload signed packages',
+    nasforgeKey: 'key',
+    accepted: 'Accepted',
+
     rejectedTitle: 'Rejected files',
     rejectedLead: 'Files in the packages folder that were not admitted to the catalog.',
     rejectedEmpty: 'No rejected files.',
@@ -268,6 +282,11 @@ const en = {
       unreadable: 'The file cannot be read as an SPK archive.',
       checksum: 'The SHA-256 does not match the release’s SHA256SUMS: the file was not published.',
       'no-provenance': 'GitHub has no build provenance attestation for this file: it was not published.',
+      'nasforge-envelope': 'The file is not a signed NASforge package.',
+      'nasforge-signature': 'The signature is missing, does not match the content, or was made with a key this server does not know.',
+      'nasforge-document': 'The signature is good but the package description is not valid. Check it with nfpkg check.',
+      'nasforge-version': 'This version is already published with a different content. Raise the version number.',
+      'nasforge-archive': 'The archive of this release is not on the server: upload the .tar.gz file too.',
       'too-large': 'The file exceeds the maximum size accepted by the server.',
     } as Record<string, string>,
     rawMessage: 'Server message',
@@ -348,6 +367,14 @@ const it: Strings = {
     open: 'Dettagli e download',
     empty: 'Non è ancora stato pubblicato alcun pacchetto.',
     beta: 'Beta disponibile',
+  },
+
+  nasforge: {
+    kicker: 'NASforge',
+    title: 'Pacchetti per NASforge',
+    lead: 'Pacchetti aggiuntivi per NASforge, il software per NAS di MT Sistemi. Si installano dal Centro pacchetti di NASforge, che controlla la firma di ciascuno, e non funzionano su Synology DSM.',
+    empty: 'Nessun pacchetto pubblicato.',
+    website: 'Sito del progetto',
   },
 
   verify: {
@@ -501,6 +528,12 @@ const it: Strings = {
     channelSet: (f: string, c: string) => `${f} spostato sul canale ${c}.`,
     channelOf: (f: string) => `Canale di ${f}`,
 
+    nasforgeTitle: 'Pacchetti NASforge',
+    nasforgeLead: 'File .dsse.json firmati, prodotti da nfpkg, e archivio di una versione di NASforge. Le nuove versioni passano prima dal canale beta.',
+    nasforgeUpload: 'Carica pacchetti firmati',
+    nasforgeKey: 'chiave',
+    accepted: 'Accettato',
+
     rejectedTitle: 'File rifiutati',
     rejectedLead: 'File presenti nella cartella dei pacchetti e non ammessi nel catalogo.',
     rejectedEmpty: 'Nessun file rifiutato.',
@@ -537,6 +570,11 @@ const it: Strings = {
       unreadable: 'Il file non può essere letto come archivio SPK.',
       checksum: 'Lo SHA-256 non corrisponde al file SHA256SUMS della release: il file non è stato pubblicato.',
       'no-provenance': 'GitHub non ha un’attestazione di provenienza per questo file, che quindi non è stato pubblicato.',
+      'nasforge-envelope': 'Il file non è un pacchetto NASforge firmato.',
+      'nasforge-signature': 'La firma manca, non corrisponde al contenuto o è fatta con una chiave che questo server non conosce.',
+      'nasforge-document': 'La firma è valida ma la descrizione del pacchetto no. Controllarla con nfpkg check.',
+      'nasforge-version': 'Questa versione è già pubblicata con un contenuto diverso. Aumentare il numero di versione.',
+      'nasforge-archive': 'L’archivio di questa versione non è sul server: caricare anche il file .tar.gz.',
       'too-large': 'Il file supera la dimensione massima accettata dal server.',
     },
     rawMessage: 'Messaggio del server',

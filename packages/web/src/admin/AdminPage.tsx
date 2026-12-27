@@ -12,6 +12,7 @@ import { dsmShort, formatBytes, formatDate, shortHash } from '../format.ts';
 import { useI18n } from '../i18n.tsx';
 import { Link } from '../router.tsx';
 import { admin, readToken, SPK_FILE_NAME, storeToken, uploadSpk, type Problem, type ReindexResult, type RejectedFile, type Stats, type WithdrawnFile } from './adminApi.ts';
+import { NasforgePanel } from './NasforgePanel.tsx';
 import { ImportPanel, WithdrawnPanel } from './ReleasePanels.tsx';
 import './Admin.css';
 
@@ -72,7 +73,7 @@ export function AdminPage({ info }: { info: Resource<Info> }) {
     );
   }
 
-  return <Console token={token} onSignOut={signOut} source={info.status === 'ok' ? info.data.source : `${location.origin}/`} repo={info.status === 'ok' ? info.data.import : null} />;
+  return <Console token={token} onSignOut={signOut} source={info.status === 'ok' ? info.data.source : `${location.origin}/`} repo={info.status === 'ok' ? info.data.import : null} nasforge={info.status === 'ok' && info.data.nasforge} />;
 }
 
 /* ------------------------------------------------------------------ */
@@ -143,7 +144,7 @@ interface Data {
   withdrawn: WithdrawnFile[];
 }
 
-function Console({ token, onSignOut, source, repo }: { token: string; onSignOut(message?: string): void; source: string; repo: string | null }) {
+function Console({ token, onSignOut, source, repo, nasforge }: { token: string; onSignOut(message?: string): void; source: string; repo: string | null; nasforge: boolean }) {
   const { t, number } = useI18n();
   const [data, setData] = useState<Data | null>(null);
   const [loadError, setLoadError] = useState<string>('');
@@ -201,6 +202,7 @@ function Console({ token, onSignOut, source, repo }: { token: string; onSignOut(
             {repo && <a href="#adm-import">{t.admin.sections.import}</a>}
             <a href="#adm-upload">{t.admin.sections.upload}</a>
             <a href="#adm-files">{t.admin.sections.files}</a>
+            {nasforge && <a href="#adm-nasforge">NASforge</a>}
             <a href="#adm-rejected">{t.admin.sections.rejected}</a>
             <a href="#adm-stats">{t.admin.sections.stats}</a>
             <a href="#adm-maint">{t.admin.sections.maintenance}</a>
@@ -233,6 +235,8 @@ function Console({ token, onSignOut, source, repo }: { token: string; onSignOut(
         <PublishedFiles files={data ? files : null} token={token} onDone={refresh} fail={fail} toast={toast} />
 
         <WithdrawnPanel rows={data?.withdrawn ?? []} token={token} onDone={refresh} fail={fail} toast={toast} />
+
+        {nasforge && <NasforgePanel token={token} fail={fail} toast={toast} />}
 
         <div className="admin-split">
           <Rejected rows={data?.rejected ?? null} />

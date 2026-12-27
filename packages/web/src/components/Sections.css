@@ -166,3 +166,8 @@
 .footer-gh { display: inline-flex; align-items: center; gap: 0.35rem; }
 .footer-gh svg { width: 0.95rem; height: 0.95rem; }
 .footer-legal { font-size: 0.8125rem; max-width: 52rem; }
+
+/* ---------- NASforge ---------- */
+
+.pkg-letter { display: grid; place-items: center; background: var(--muted); color: #fff; font: 650 2rem/1 var(--font-display); }
+.pkg-card-flat .pkg-name { font-size: 1.35rem; }

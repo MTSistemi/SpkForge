@@ -5,6 +5,7 @@ import { seed, useResource, type Info, type Package } from './api.ts';
 import { FitHelper } from './components/FitHelper.tsx';
 import { Header } from './components/Header.tsx';
 import { Hero } from './components/Hero.tsx';
+import { NasforgePage } from './components/NasforgePage.tsx';
 import { PackagePage } from './components/PackagePage.tsx';
 import { Catalog, Footer, VerifySection, Why } from './components/Sections.tsx';
 import { useI18n } from './i18n.tsx';
@@ -44,7 +45,7 @@ export function App() {
   return (
     <>
       <a className="skip-link" href="#main">{t.skip}</a>
-      <Header theme={theme} onTheme={setTheme} variant={route.name === 'admin' ? 'admin' : 'public'} />
+      <Header theme={theme} onTheme={setTheme} variant={route.name === 'admin' ? 'admin' : 'public'} nasforge={info.status === 'ok' && info.data.nasforge} />
       <main id="main" tabIndex={-1}>
         {route.name === 'home' && (
           <>
@@ -56,6 +57,7 @@ export function App() {
           </>
         )}
         {route.name === 'package' && <PackagePage key={route.id} id={route.id} />}
+        {route.name === 'nasforge' && <NasforgePage />}
         {route.name === 'guide' && (
           <Suspense fallback={<div className="wrap" style={{ paddingBlock: '3rem' }}>{t.state.loading}</div>}>
             <GuidePage />

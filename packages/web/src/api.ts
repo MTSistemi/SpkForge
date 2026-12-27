@@ -13,6 +13,24 @@ export interface Info {
   admin: boolean;
   /** GitHub repository whose releases can be imported, null when off. */
   import: string | null;
+  /** The catalog of NASforge packages is on. */
+  nasforge: boolean;
+}
+
+export interface NasforgePackage {
+  id: string;
+  version: string;
+  kind: 'app' | 'system';
+  channel: Channel;
+  withdrawn: boolean;
+  keyId: string;
+  publishedAt: number;
+  arch: string[];
+  name: Localized;
+  description: Localized;
+  color: string;
+  license: string;
+  website: string;
 }
 
 /** Where a file was built, from its GitHub attestation. */
