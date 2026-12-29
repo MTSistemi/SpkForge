@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
-import { archMatches, parseInfo, readSpk, readTar, validateSpk } from '@spkforge/spk';
+import { archMatches, knownModels, parseInfo, readSpk, readTar, validateSpk } from '@spkforge/spk';
 import { buildSpk, type BuildTarget } from '../build.ts';
 import { renderIcon } from '../icon.ts';
 import { installWizard, upgradeWizard, uninstallWizard, SPKFORGE_GUARD, LAUNCHER_PATH } from '../wizard.ts';
@@ -43,6 +43,15 @@ test('INFO targets the right platforms per family', () => {
   // DSM wants the older 32-bit ARM platforms by name, or it refuses the package (issue #2).
   for (const platform of ['armada370', 'armada375', 'armadaxp', 'comcerto2k']) {
     assert.ok(readSpk(build('armv7').bytes).arch.includes(platform), platform);
+  }
+});
+
+test('every Synology model with DSM 7 is named by the file of its CPU, and by no other', () => {
+  const named = (['x86_64', 'armv8', 'armv7', 'i686'] as const).map((target) => ({ target, arch: readSpk(build(target).bytes).arch }));
+  const models = knownModels().filter((m) => m.family !== null);
+  assert.ok(models.length > 150);
+  for (const { model, platform, family } of models) {
+    assert.deepEqual(named.filter((f) => f.arch.includes(platform)).map((f) => f.target), [family], `${model} (${platform})`);
   }
 });
 
