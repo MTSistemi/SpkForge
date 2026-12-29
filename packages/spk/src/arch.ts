@@ -6,12 +6,17 @@ export type Family = 'x86_64' | 'armv8' | 'armv7' | 'i686';
 const PLATFORMS: Record<Family, readonly string[]> = {
   x86_64: [
     'apollolake', 'avoton', 'braswell', 'broadwell', 'broadwellnk', 'broadwellnkv2',
-    'broadwellntbap', 'bromolow', 'cedarview', 'denverton', 'epyc7002', 'epyc7003',
-    'epyc7003ntb', 'geminilake', 'geminilakenk', 'grantley', 'icelaked', 'kvmx64',
-    'purley', 'r1000', 'r1000nk', 'v1000', 'v1000nk', 'x86_64',
+    'broadwellntb', 'broadwellntbap', 'bromolow', 'cedarview', 'coffeelake', 'denverton',
+    'epyc7002', 'epyc7003', 'epyc7003ntb', 'geminilake', 'geminilakenk', 'grantley',
+    'icelaked', 'icelakedsofs', 'kvmx64', 'purley', 'r1000', 'r1000nk', 'skylaked',
+    'v1000', 'v1000nk', 'x86_64',
   ],
-  armv8: ['armada37xx', 'rtd1296', 'rtd1619b', 'armv8', 'aarch64'],
-  armv7: ['alpine', 'alpine4k', 'armada38x', 'monaco', 'armv7'],
+  armv8: ['armada37xx', 'rtd1296', 'rtd1619', 'rtd1619b', 'armv8', 'aarch64'],
+  // armada370, armada375, armadaxp and comcerto2k stop at DSM 7.1.
+  armv7: [
+    'alpine', 'alpine4k', 'armada370', 'armada375', 'armada38x', 'armadaxp',
+    'comcerto2k', 'monaco', 'armv7',
+  ],
   i686: ['evansport', 'i686'],
 };
 
@@ -36,6 +41,14 @@ export function platformsOf(family: Family): string[] {
   return PLATFORMS[family].filter((name) => !(name in PLATFORMS) && !(name in FAMILY_ALIASES)).sort();
 }
 
+/**
+ * Platforms DSM accepts when INFO says just "armv7". The other 32-bit ARM ones
+ * install a package only if it names them: a DS213j (armada370) refuses an
+ * "... armada38x monaco armv7" package (issue #2). From Appendix A of
+ * Synology's developer guide.
+ */
+const ARMV7_TOKEN: ReadonlySet<string> = new Set(['alpine', 'alpine4k', 'armv7']);
+
 /** Split an INFO `arch` value ("x86_64 armv8", "geminilake apollolake") into tokens. */
 export function parseArchList(value: string | undefined): string[] {
   return (value ?? '')
@@ -44,13 +57,14 @@ export function parseArchList(value: string | undefined): string[] {
     .filter((token) => token !== '');
 }
 
-/** True when a package built for `archList` installs on `platform`. */
+/** True when DSM on `platform` installs a package whose INFO says `archList`. */
 export function archMatches(archList: readonly string[], platform: string): boolean {
   const target = platform.toLowerCase();
   const family = familyOf(target);
   return archList.some((token) => {
     if (token === 'noarch' || token === target) return true;
     const tokenFamily = FAMILY_ALIASES[token] ?? (token in PLATFORMS ? (token as Family) : undefined);
+    if (tokenFamily === 'armv7' && !ARMV7_TOKEN.has(target)) return false;
     return tokenFamily !== undefined && tokenFamily === family;
   });
 }

@@ -9,7 +9,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { setTimeout as delay } from 'node:timers/promises';
-import { compareVersions, familyOf, knownPlatforms, localized, type Family } from '@spkforge/spk';
+import { compareVersions, familyOf, knownModels, knownPlatforms, localized, type Family } from '@spkforge/spk';
 import { buildCatalog, parseDsmRequest, type CatalogOptions, type Channel } from './catalog.ts';
 import { Github, GithubError, type GithubConfig } from './github.ts';
 import { checkSpk, indexFile, reindex, SPK_FILE_NAME } from './indexer.ts';
@@ -329,6 +329,10 @@ export function createSpkForgeServer(config: ServerConfig): SpkForgeServer {
     }
     if (path === '/api/platforms' && method === 'GET') {
       json(res, 200, knownPlatforms().map((platform) => ({ platform, family: familyOf(platform) })));
+      return;
+    }
+    if (path === '/api/models' && method === 'GET') {
+      json(res, 200, knownModels());
       return;
     }
     if (path === '/api/preview' && method === 'GET') {

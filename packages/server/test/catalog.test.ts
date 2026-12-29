@@ -58,6 +58,17 @@ test('offers the newest version that fits architecture, DSM and channel', () => 
   assert.deepEqual(selectVersions(versions, arm).map((v) => v.version), ['1.16.2-3']);
 });
 
+test('a NAS gets the universal file when DSM would refuse the one of its CPU family', () => {
+  // zt-syno-net 1.16.2-18 for armv7 does not name armada370: a DS213j refuses it (issue #2).
+  const universal = version({ arch: ['noarch'], fileName: 'universal.spk' });
+  const old = version({ arch: ['alpine', 'alpine4k', 'armada38x', 'monaco', 'armv7'], fileName: 'armv7.spk' });
+  const ask = (arch: string, files: CatalogVersion[]) => selectVersions(files, parseDsmRequest(new URLSearchParams(`arch=${arch}&major=7&minor=1&micro=1&build=42962`))).map((v) => v.fileName);
+  assert.deepEqual(ask('armada370', [universal, old]), ['universal.spk']);
+  assert.deepEqual(ask('armada38x', [universal, old]), ['armv7.spk']);
+  const named = version({ arch: ['armada370', 'armv7'], fileName: 'armv7-named.spk' });
+  assert.deepEqual(ask('armada370', [universal, named]), ['armv7-named.spk']);
+});
+
 test('builds entries Package Center understands, localised', () => {
   const request = parseDsmRequest(new URLSearchParams(DS723));
   const { packages } = buildCatalog([version({ info: { silent_install: 'yes', install_dep_packages: '' } })], request, OPTIONS);

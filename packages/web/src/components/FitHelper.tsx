@@ -1,26 +1,30 @@
-// "What fits my NAS": platform + channel (+ optional DSM build) → the exact
+// "What fits my NAS": model or platform + channel (+ optional DSM build) → the exact
 // catalog Package Center would receive, from /api/preview.
 
 import { useEffect, useId, useState } from 'react';
-import { useResource, type Channel, type Platform, type PreviewEntry } from '../api.ts';
+import { useResource, type Channel, type Model, type Platform, type PreviewEntry } from '../api.ts';
 import { formatBytes } from '../format.ts';
 import { useI18n } from '../i18n.tsx';
 import { Link } from '../router.tsx';
 import { IconArrowRight, IconDownload } from './Icons.tsx';
-import { PlatformPicker } from './PlatformPicker.tsx';
+import { PlatformPicker, type Choice } from './PlatformPicker.tsx';
 import { ErrorState, Loading, Skeleton } from './States.tsx';
 import './FitHelper.css';
 
 const STORAGE_KEY = 'spkforge.fit';
 
-interface Saved { platform: string; channel: Channel }
+interface Saved extends Choice { channel: Channel }
 
 function loadSaved(): Saved {
   try {
     const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as Partial<Saved>;
-    return { platform: typeof raw.platform === 'string' ? raw.platform : '', channel: raw.channel === 'beta' ? 'beta' : 'stable' };
+    return {
+      platform: typeof raw.platform === 'string' ? raw.platform : '',
+      model: typeof raw.model === 'string' ? raw.model : '',
+      channel: raw.channel === 'beta' ? 'beta' : 'stable',
+    };
   } catch {
-    return { platform: '', channel: 'stable' };
+    return { platform: '', model: '', channel: 'stable' };
   }
 }
 
@@ -37,25 +41,33 @@ export function FitHelper() {
   const { t, lang, dsmLang } = useI18n();
   const platformLabel = useId();
   const [saved] = useState(loadSaved);
-  const [platform, setPlatform] = useState(saved.platform);
+  const [choice, setChoice] = useState<Choice>({ platform: saved.platform, model: saved.model });
   const [channel, setChannel] = useState<Channel>(saved.channel);
   const [build, setBuild] = useState('');
 
   const platforms = useResource<Platform[]>('/api/platforms');
+  const models = useResource<Model[]>('/api/models');
+
+  // What was saved may be gone from a newer list: then nothing is chosen.
+  const listed = platforms.status === 'ok' && models.status === 'ok';
+  const known = listed && (choice.model
+    ? models.data.some((m) => m.model === choice.model && m.platform === choice.platform)
+    : platforms.data.some((p) => p.platform === choice.platform));
+  const { platform, model } = known ? choice : { platform: '', model: '' };
+  const noDsm7 = known && !platforms.data.some((p) => p.platform === platform);
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ platform, channel }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...choice, channel }));
     } catch {
       // Not persisted.
     }
-  }, [platform, channel]);
+  }, [choice, channel]);
 
   const validBuild = /^\d{4,6}$/.test(build) ? build : '';
   const query = new URLSearchParams({ platform, channel, language: dsmLang });
   if (validBuild) query.set('build', validBuild);
-  const preview = useResource<{ packages: PreviewEntry[] }>(platform ? `/api/preview?${query}` : null);
-  const known = platforms.status === 'ok' ? platforms.data.find((p) => p.platform === platform) : undefined;
+  const preview = useResource<{ packages: PreviewEntry[] }>(platform && !noDsm7 ? `/api/preview?${query}` : null);
 
   return (
     <section id="fit" className="section fit" aria-labelledby="fit-title" tabIndex={-1}>
@@ -70,10 +82,10 @@ export function FitHelper() {
           <form className="fit-controls" onSubmit={(e) => e.preventDefault()}>
             <div className="field">
               <span id={platformLabel} className="field-label">{t.fit.platform}</span>
-              {platforms.status === 'ok' ? (
-                <PlatformPicker platforms={platforms.data} value={known ? platform : ''} onChange={setPlatform} labelId={platformLabel} />
-              ) : platforms.status === 'error' ? (
-                <ErrorState onRetry={platforms.reload} />
+              {platforms.status === 'ok' && models.status === 'ok' ? (
+                <PlatformPicker platforms={platforms.data} models={models.data} value={{ platform, model }} onChange={setChoice} labelId={platformLabel} />
+              ) : platforms.status === 'error' || models.status === 'error' ? (
+                <ErrorState onRetry={() => { platforms.reload(); models.reload(); }} />
               ) : (
                 <Skeleton height="2.75rem" />
               )}
@@ -117,7 +129,7 @@ export function FitHelper() {
             </details>
           </form>
 
-          <div className="fit-result" aria-live="polite" aria-busy={preview.status === 'loading' && platform !== ''}>
+          <div className="fit-result" aria-live="polite" aria-busy={preview.status === 'loading' && platform !== '' && !noDsm7}>
             <div className="fit-result-head">
               <span>{t.fit.resultTitle}</span>
               {platform && (
@@ -129,6 +141,11 @@ export function FitHelper() {
 
             {!platform ? (
               <p className="fit-empty">{t.fit.pickFirst}</p>
+            ) : noDsm7 ? (
+              <div className="fit-empty">
+                <p className="fit-none">{t.fit.oldModel(model)}</p>
+                <p>{t.fit.oldModelHint}</p>
+              </div>
             ) : preview.status === 'loading' ? (
               <Loading>
                 <div className="fit-entry">

@@ -91,6 +91,9 @@ test('public API lists packages with families, versions and platforms', async ()
   assert.equal(list[0]!.versions.length, 3);
   const platforms = await (await fetch(`${base}/api/platforms`)).json() as { platform: string; family: string }[];
   assert.ok(platforms.some((p) => p.platform === 'rtd1619b' && p.family === 'armv8'));
+  const models = await (await fetch(`${base}/api/models`)).json() as { model: string; platform: string; family: string | null }[];
+  assert.deepEqual(models.find((m) => m.model === 'DS213j'), { model: 'DS213j', platform: 'armada370', family: 'armv7' });
+  assert.equal(models.find((m) => m.model === 'DS413j')?.family, null);
   const preview = await (await fetch(`${base}/api/preview?platform=rtd1619b&build=72806`)).json() as { packages: { link: string }[] };
   assert.match(preview.packages[0]!.link, /zt-syno-net_armv8_/);
 });

@@ -40,6 +40,10 @@ test('INFO targets the right platforms per family', () => {
   assert.ok(archMatches(readSpk(build('armv8').bytes).arch, 'rtd1619b'));
   assert.ok(archMatches(readSpk(build('armv7').bytes).arch, 'armada38x'));
   assert.ok(archMatches(readSpk(build('i686').bytes).arch, 'evansport'));
+  // DSM wants the older 32-bit ARM platforms by name, or it refuses the package (issue #2).
+  for (const platform of ['armada370', 'armada375', 'armadaxp', 'comcerto2k']) {
+    assert.ok(readSpk(build('armv7').bytes).arch.includes(platform), platform);
+  }
 });
 
 test('universal package is noarch and carries a build for every CPU family', () => {

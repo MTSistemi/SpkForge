@@ -69,6 +69,8 @@ export interface Package {
 }
 
 export interface Platform { platform: string; family: Family }
+/** family is null for a model that has no DSM 7. */
+export interface Model { model: string; platform: string; family: Family | null }
 
 export interface PreviewEntry {
   package: string;

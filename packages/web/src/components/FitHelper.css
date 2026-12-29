@@ -105,6 +105,7 @@
 .picker-option[data-active] { background: var(--surface-2); outline: 1px solid var(--line-strong); }
 .picker-option[aria-selected='true'] { color: var(--ember); font-weight: 500; }
 .picker-option[aria-selected='true']::after { content: ' ✓'; }
+.picker-of { float: right; color: var(--muted); font-size: 0.8125rem; font-weight: 400; }
 .picker-empty { padding: 0.75rem; color: var(--muted); font-size: 0.875rem; }
 
 .fit-how {

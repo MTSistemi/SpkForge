@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import {
   readTar, writeTar, TarError, parseInfo, localized, infoBool, InfoError,
   compareVersions, parseDsmVersion, compareDsm, archMatches, parseArchList, familyOf,
-  knownPlatforms, readSpk, validateSpk, SpkError,
+  knownModels, knownPlatforms, platformsOf, readSpk, validateSpk, SpkError,
 } from '../src/index.ts';
 import { fakeSpk } from './fixtures.ts';
 
@@ -88,6 +88,23 @@ test('architecture matching covers platforms, families, aliases and noarch', () 
   assert.ok(archMatches(parseArchList('unknownplatform'), 'UnknownPlatform'));
   assert.ok(knownPlatforms().includes('geminilake'));
   assert.ok(!knownPlatforms().includes('x86_64'));
+  for (const platform of ['armada370', 'armada375', 'armadaxp', 'comcerto2k', 'armada38x', 'monaco']) {
+    assert.equal(familyOf(platform), 'armv7', platform);
+    // DSM refuses these unless they are named (issue #2).
+    assert.ok(!archMatches(parseArchList('armv7'), platform), platform);
+    assert.ok(archMatches(platformsOf('armv7'), platform), platform);
+  }
+  assert.ok(archMatches(parseArchList('armv7'), 'alpine4k'));
+});
+
+test('models lead to a platform, and say so when there is no DSM 7 for them', () => {
+  const models = new Map(knownModels().map((m) => [m.model, m]));
+  assert.deepEqual(models.get('DS213j'), { model: 'DS213j', platform: 'armada370', family: 'armv7' });
+  assert.equal(models.get('DS920+')?.platform, 'geminilake');
+  assert.equal(models.get('DS213')?.family, null);
+  assert.equal(models.size, knownModels().length, 'no model twice');
+  const dsm6 = ['88f628x', 'ppc853x', 'qoriq', 'x86'];
+  for (const m of models.values()) assert.equal(m.family === null, dsm6.includes(m.platform), m.platform);
 });
 
 test('readSpk extracts INFO, icons, files and checksums', () => {
