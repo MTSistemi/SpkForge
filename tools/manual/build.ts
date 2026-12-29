@@ -47,6 +47,18 @@ function render(block: Block, lang: GuideLang): string {
   }
 }
 
+// A note that closes a chapter must not end up alone on a page: it is kept in
+// one piece with the block it belongs to, and with that block's heading. A
+// table may be longer than a page, so it is left free to break.
+function chapter(blocks: Block[], lang: GuideLang): string {
+  const kind = (fromEnd: number) => blocks.at(-fromEnd)?.t;
+  const closes = (kind(1) === 'note' || kind(1) === 'warn') && kind(2) !== undefined && kind(2) !== 'table';
+  const kept = !closes ? 0 : kind(3) === 'h' ? 3 : 2;
+  const html = (list: Block[]) => list.map((b) => render(b, lang)).join('\n');
+  const split = blocks.length - kept;
+  return html(blocks.slice(0, split)) + (kept ? `\n<div class="closing">${html(blocks.slice(split))}</div>` : '');
+}
+
 function css(title: string, lang: GuideLang): string {
   const l = LABELS[lang];
   const font = (family: string, file: string, weight: string) =>
@@ -90,6 +102,7 @@ figure img{display:block;max-width:100%;max-height:98mm;border:.25mm solid #bfba
 figcaption{font-size:8.5pt;color:#5b6168;margin-top:1.5mm}
 .note,.warn{margin:3.5mm 0;padding:2.5mm 4mm;border:.25mm solid #dcd8cf;border-radius:1.5mm;background:#fbfaf7;break-inside:avoid}
 .warn{border-color:#c9a24a;background:#fbf3df}
+.closing{break-inside:avoid}
 table{width:100%;border-collapse:collapse;margin:3.5mm 0;font-size:9pt}
 th{text-align:left;color:#5b6168;border-bottom:.4mm solid #bfbab0;padding:1.5mm 2mm}
 td{vertical-align:top;border-bottom:.2mm solid #dcd8cf;padding:1.8mm 2mm}
@@ -104,7 +117,7 @@ export function manual(guide: Guide, group: Group, lang: GuideLang): string {
 <div class="cover"><img src="${url('packages/web/public/favicon.svg')}" alt=""><h1>SpkForge</h1><p class="title">${l[group]}</p><p class="sub">${escape(l[`${group}Sub`])}</p>
 <p class="meta">${l.version} ${escape(guide.version)} · ${escape(guide.date[lang])}<br>MTSistemi · https://github.com/MTSistemi/SpkForge</p></div>
 <nav class="toc"><h2>${l.toc}</h2><ol>${sections.map((s) => `<li><a href="#${s.id}">${escape(s.title[lang])}</a></li>`).join('')}</ol></nav>
-${sections.map((s, i) => `<section id="${s.id}"><h2>${i + 1}. ${escape(s.title[lang])}</h2>${s.blocks.map((b) => render(b, lang)).join('\n')}</section>`).join('\n')}
+${sections.map((s, i) => `<section id="${s.id}"><h2>${i + 1}. ${escape(s.title[lang])}</h2>${chapter(s.blocks, lang)}</section>`).join('\n')}
 </body></html>`;
 }
 

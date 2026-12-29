@@ -61,3 +61,15 @@ test('the printed manual holds every chapter of its group', () => {
   const html = manual(guide, 'tech', 'en');
   for (const s of guide.sections) assert.equal(html.includes(`<section id="${s.id}">`), s.group === 'tech', s.id);
 });
+
+test('a note that closes a chapter is printed in one piece with what it refers to', () => {
+  const html = manual(guide, 'user', 'en');
+  const closing = html.match(/<div class="closing">.*?<\/section>/gs) ?? [];
+  assert.ok(closing.some((c) => c.includes('<h3>2. Install it</h3>') && c.includes('<ol>') && c.includes('class="warn"')));
+  for (const s of guide.sections.filter((x) => x.group === 'user')) {
+    const last = s.blocks.at(-1)!;
+    const text = html.slice(html.indexOf(`<section id="${s.id}">`)).split('</section>')[0]!;
+    const expected = (last.t === 'note' || last.t === 'warn') && s.blocks.at(-2)!.t !== 'table';
+    assert.equal(text.includes('class="closing"'), expected, s.id);
+  }
+});
