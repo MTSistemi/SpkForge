@@ -6,6 +6,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 
 import type { Family, Model, Platform } from '../api.ts';
 import { FAMILY_ORDER } from '../format.ts';
 import { useI18n } from '../i18n.tsx';
+import { findModels } from '../models.ts';
 import { IconChevron, IconSearch, IconX } from './Icons.tsx';
 
 /** A platform, and the model it was found by if any. Empty strings: nothing chosen. */
@@ -19,21 +20,6 @@ interface PlatformPickerProps {
   value: Choice;
   onChange(choice: Choice): void;
   labelId: string;
-}
-
-const MAX_MODELS = 20;
-
-/** "ds 920 plus" and "DS920+" are the same model. */
-function modelKey(text: string): string {
-  return text.toLowerCase().replace(/plus/g, '+').replace(/[^a-z0-9+]/g, '');
-}
-
-/** Models holding the typed text: those with DSM 7 first, then those that start with it. */
-function findModels(models: Model[], query: string): Model[] {
-  const key = modelKey(query);
-  if (key.length < 2) return [];
-  const rank = (m: Model) => (m.family ? 0 : 2) + (modelKey(m.model).startsWith(key) ? 0 : 1);
-  return models.filter((m) => modelKey(m.model).includes(key)).sort((a, b) => rank(a) - rank(b)).slice(0, MAX_MODELS);
 }
 
 export function PlatformPicker({ platforms, models, value, onChange, labelId }: PlatformPickerProps) {
