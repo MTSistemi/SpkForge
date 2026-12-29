@@ -79,7 +79,7 @@ function fakeGithub(releases: { build: number; files: BuildResult[]; at: string 
 
 /** A page that hosts the ZeroTier window as DSM does, over a pretend zerotier-one. */
 function fakeDsm(lang: 'enu' | 'ita'): Server {
-  const files = new Map(appFiles('1.16.2-18').filter((f) => f.data).map((f) => [f.name.replace(/^app\//, ''), f.data!]));
+  const files = new Map(appFiles('1.16.2-19').filter((f) => f.data).map((f) => [f.name.replace(/^app\//, ''), f.data!]));
   const names = lang === 'ita' ? { office: 'ufficio-centrale', home: 'assistenza-remota' } : { office: 'head-office', home: 'remote-support' };
   const network = (id: string, name: string, status: string, ip?: string) => ({
     id, name, status, type: 'PRIVATE', mac: `4a:9c:${id.slice(0, 8).replace(/(..)(?=.)/g, '$1:')}`, assignedAddresses: ip ? [ip] : [],
@@ -144,7 +144,7 @@ export async function startDemo(options: { lang?: 'it' | 'en'; ports?: [number, 
   mkdirSync(data);
   const now = Date.now();
   const at = (days: number) => new Date(now - days * DAY).toISOString();
-  built ??= [18, 17, 16].map((build) => ({ build, files: release(build) }));
+  built ??= [19, 18, 17].map((build) => ({ build, files: release(build) }));
   const releases = [
     { ...built[0]!, at: at(1) },
     { ...built[1]!, at: at(24) },
@@ -164,13 +164,13 @@ export async function startDemo(options: { lang?: 'it' | 'en'; ports?: [number, 
     const res = await fetch(`${site}/api/admin/${path}`, { method, headers: { Authorization: `Bearer ${DEMO_TOKEN}` }, ...(body ? { body } : {}) });
     if (!res.ok && res.status !== 422) throw new Error(`${method} ${path}: ${res.status} ${await res.text()}`);
   };
-  for (const build of [16, 17]) await admin('import', 'POST', JSON.stringify({ tag: `zt-syno-net-v1.16.2-${build}`, channel: 'stable' }));
+  for (const build of [17, 18]) await admin('import', 'POST', JSON.stringify({ tag: `zt-syno-net-v1.16.2-${build}`, channel: 'stable' }));
   addDownloads(data, releases.slice(1).flatMap((r, i) => r.files.map((f) => ({ fileName: f.fileName, at: now - (i === 0 ? 23 : 40) * DAY }))));
-  for (const target of ['i686', 'armv7']) await admin(`packages/zt-syno-net_${target}_1.16.2-16.spk`, 'DELETE');
+  for (const target of ['i686', 'armv7']) await admin(`packages/zt-syno-net_${target}_1.16.2-17.spk`, 'DELETE');
   const signed = fakeSpk({ signed: true, info: { package: 'zerotier', version: '1.14.2-9' } });
   await admin('packages/zerotier_x86_64_1.14.2-9.spk', 'PUT', Buffer.from(signed));
 
-  const uploads = [releases[0]!.files[0]!, { fileName: 'zt-syno-net_armv8_1.16.2-18.spk', bytes: fakeSpk({ payload: false }) }].map((f) => {
+  const uploads = [releases[0]!.files[0]!, { fileName: 'zt-syno-net_armv8_1.16.2-19.spk', bytes: fakeSpk({ payload: false }) }].map((f) => {
     const path = join(dir, f.fileName);
     writeFileSync(path, f.bytes);
     return path;

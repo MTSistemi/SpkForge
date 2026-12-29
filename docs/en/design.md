@@ -108,7 +108,8 @@ platform and DSM build. Entry fields: `package`, `version`, `dname`, `desc`, `ch
 
 Selection rules:
 
-1. the package's INFO `arch` contains the platform, its family, or `noarch`;
+1. the package's INFO `arch` contains the platform, its family, or `noarch`; `armv7` alone stands only for `alpine`
+   and `alpine4k`, as on DSM: the other 32-bit ARM platforms must be named;
 2. `os_min_ver` ≤ the NAS DSM version, and `os_max_ver`, when set, ≥ it;
 3. beta versions only when the channel is `beta`;
 4. among what is left, the highest version wins (Synology version ordering: `1.16.2-3` > `1.16.2-2`);

@@ -53,6 +53,16 @@ if file zerotier-one | grep -q 'dynamically linked'; then
     echo "zerotier-one is not static" >&2
     exit 1
 fi
+# Armada 370 and XP (DS213j, DS214, DS414...) have neither NEON nor 32 VFP
+# registers: a compiler that uses them makes a program that dies there.
+if [ "$(uname -m)" = armv7l ]; then
+    attributes=$(readelf -A zerotier-one)
+    if ! echo "${attributes}" | grep -q 'Tag_FP_arch: VFPv3-D16$' || echo "${attributes}" | grep -q 'Tag_Advanced_SIMD_arch'; then
+        echo "zerotier-one needs more than an ARMv7-A CPU with VFPv3-D16:" >&2
+        echo "${attributes}" >&2
+        exit 1
+    fi
+fi
 ./zerotier-one -v
 
 mkdir -p "${OUT}"

@@ -66,10 +66,12 @@ async function photograph(lang: 'it' | 'en'): Promise<void> {
   await shot(page, `home.${lang}`, [page.locator('.site-header'), page.locator('.hero')], [button(page.locator('.plate'), it ? 'Copia' : 'Copy')]);
   await shot(page, `language.${lang}`, [page.locator('.header-bar'), page.locator('.hero .kicker')], [page.locator('.header-tools .seg').first(), page.locator('.header-tools .seg-icons')]);
   const fit = page.locator('#fit');
-  await fit.getByRole('combobox').first().fill('geminilake');
-  await page.getByRole('option', { name: /geminilake/ }).first().click();
+  await fit.getByRole('combobox').first().fill('DS920');
+  const model = page.getByRole('option', { name: /DS920\+/ }).first();
+  await shot(page, `fit-search.${lang}`, fit.locator('.wrap').first(), [fit.locator('.picker-field'), model]);
+  await model.click();
   await fit.getByRole('link', { name: it ? 'Scarica' : 'Download' }).first().waitFor();
-  await shot(page, `fit.${lang}`, fit.locator('.wrap').first(), [fit.locator('.picker-field'), fit.getByRole('link', { name: it ? 'Scarica' : 'Download' }).first()]);
+  await shot(page, `fit.${lang}`, fit.locator('.wrap').first(), [fit.getByRole('link', { name: it ? 'Scarica' : 'Download' }).first()]);
 
   await page.goto(`${demo.site}/p/zt-syno-net`);
   const versions = page.locator('.pkgpage-versions');
@@ -105,9 +107,9 @@ async function photograph(lang: 'it' | 'en'): Promise<void> {
   await shot(page, `admin-uploaded.${lang}`, upload);
 
   const files = page.locator('#adm-files');
-  const row = files.locator('tbody tr').filter({ hasText: 'zt-syno-net_x86_64_1.16.2-18.spk' });
+  const row = files.locator('tbody tr').filter({ hasText: 'zt-syno-net_x86_64_1.16.2-19.spk' });
   await shot(page, `admin-files.${lang}`, [files.locator('.panel-head'), files.locator('tbody tr').nth(5)], [row.locator('.seg-channel')]);
-  const old = files.locator('tbody tr').filter({ hasText: 'zt-syno-net_armv8_1.16.2-16.spk' }).first();
+  const old = files.locator('tbody tr').filter({ hasText: 'zt-syno-net_armv8_1.16.2-17.spk' }).first();
   await old.locator('.btn-danger').click();
   await shot(page, `admin-withdraw.${lang}`, [old, files.locator('.confirm-row')], [old.locator('.btn-danger'), files.locator('.btn-danger-solid')]);
   await button(files, it ? 'Annulla' : 'Cancel').click();

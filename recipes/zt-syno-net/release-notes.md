@@ -2,15 +2,15 @@ ZeroTier One @ZEROTIER@ for Synology DSM 7, packaged by SpkForge. Italiano più 
 
 ## What is new
 
-- **32-bit NASes (armv7, i686) on DSM 7.0 and 7.1**: ZeroTier stayed OFFLINE because the C library
-  it was built with needs a newer kernel. These two builds now use one that works with DSM's.
-- **The root guard is stricter**: it no longer writes in the package's directories, so a
-  compromised package could not have it change other files of the NAS.
-- **The boot-up task no longer stays behind** after an uninstall from the command line: the guard
-  deletes it when the package has been gone for 30 minutes.
+- **The 32-bit ARM file installs on more models**: DS213j, DS114, DS115, DS115j, DS214, DS214+,
+  DS214se, DS215j, DS216se, DS414, DS414j, DS414slim, RS214, RS814 and RS815. DSM refused it there,
+  because the file did not name their platforms. Nothing else changes in the package.
 
-**Upgrade from Package Center and type the DSM password when asked**: that is what renews the guard.
-DSM does not install this package through automatic updates.
+If the universal file is already running on one of those models, there is no need to change it.
+
+**Coming from 1.16.2-17 or earlier? Upgrade from Package Center and type the DSM password when
+asked**: that renews the root guard, which changed in 1.16.2-18. DSM does not install this package
+through automatic updates.
 
 ## Which file
 
@@ -18,9 +18,9 @@ DSM does not install this package through automatic updates.
 |---|---|
 | Intel or AMD CPU (most "+" models, e.g. DS920+, DS1522+) | `zt-syno-net_x86_64_@VERSION@.spk` |
 | 64-bit ARM (e.g. DS223, DS223j, DS220j, DS218) | `zt-syno-net_armv8_@VERSION@.spk` |
-| 32-bit ARM (older "j" and value models) | `zt-syno-net_armv7_@VERSION@.spk` |
+| 32-bit ARM (older "j" and value models, e.g. DS216j, DS213j) | `zt-syno-net_armv7_@VERSION@.spk` |
 | Intel Atom 32-bit (old models) | `zt-syno-net_i686_@VERSION@.spk` |
-| Not sure | `zt-syno-net_universal_@VERSION@.spk` (all four, picks the right one) |
+| Not sure (or [look the model up](https://spkforge.mtsistemi.it/#fit)) | `zt-syno-net_universal_@VERSION@.spk` (all four, picks the right one) |
 
 ## Install
 
@@ -59,17 +59,15 @@ ZeroTier One @ZEROTIER@ per Synology DSM 7, impacchettato da SpkForge.
 
 ## Novità
 
-- **NAS a 32 bit (armv7, i686) con DSM 7.0 e 7.1**: ZeroTier restava OFFLINE perché la libreria C
-  con cui era compilato richiede un kernel più recente. Queste due build ora ne usano una adatta al
-  kernel di DSM.
-- **Guardiano di root più severo**: non scrive più nelle cartelle del pacchetto, quindi un pacchetto
-  compromesso non potrebbe fargli modificare altri file del NAS.
-- **L'attività all'avvio non resta più** dopo una disinstallazione da riga di comando: il guardiano
-  la cancella quando il pacchetto manca da 30 minuti.
+- **Il file per ARM a 32 bit si installa su più modelli**: DS213j, DS114, DS115, DS115j, DS214,
+  DS214+, DS214se, DS215j, DS216se, DS414, DS414j, DS414slim, RS214, RS814 e RS815. DSM lo rifiutava
+  perché il file non nominava le loro piattaforme. Nel pacchetto non cambia altro.
 
-**L'aggiornamento va fatto dal Centro pacchetti, inserendo la password DSM quando richiesta**: è
-questo passo a rinnovare il guardiano. DSM non installa questo pacchetto con gli aggiornamenti
-automatici.
+Se su uno di quei modelli gira già il file universale, non serve cambiarlo.
+
+**Dalla 1.16.2-17 o precedente l'aggiornamento va fatto dal Centro pacchetti, inserendo la password
+DSM quando richiesta**: è questo passo a rinnovare il guardiano di root, cambiato nella 1.16.2-18.
+DSM non installa questo pacchetto con gli aggiornamenti automatici.
 
 ## Quale file
 
@@ -77,9 +75,9 @@ automatici.
 |---|---|
 | CPU Intel o AMD (gran parte dei modelli "+", es. DS920+, DS1522+) | `zt-syno-net_x86_64_@VERSION@.spk` |
 | ARM a 64 bit (es. DS223, DS223j, DS220j, DS218) | `zt-syno-net_armv8_@VERSION@.spk` |
-| ARM a 32 bit (modelli "j" e value più vecchi) | `zt-syno-net_armv7_@VERSION@.spk` |
+| ARM a 32 bit (modelli "j" e value più vecchi, es. DS216j, DS213j) | `zt-syno-net_armv7_@VERSION@.spk` |
 | Intel Atom a 32 bit (modelli vecchi) | `zt-syno-net_i686_@VERSION@.spk` |
-| CPU non nota | `zt-syno-net_universal_@VERSION@.spk` (tutti e quattro, sceglie da solo) |
+| CPU non nota (oppure [cercare il modello](https://spkforge.mtsistemi.it/#fit)) | `zt-syno-net_universal_@VERSION@.spk` (tutti e quattro, sceglie da solo) |
 
 ## Installazione
 

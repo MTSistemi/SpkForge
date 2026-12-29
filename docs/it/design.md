@@ -112,6 +112,8 @@ piattaforma e alla build DSM. Campi della voce: `package`, `version`, `dname`, `
 Regole di scelta:
 
 1. l'`arch` nell'INFO del pacchetto contiene la piattaforma, la sua famiglia oppure `noarch`;
+   `armv7` da solo vale solo per `alpine` e `alpine4k`, come su DSM: le altre piattaforme ARM a 32
+   bit vanno nominate;
 2. `os_min_ver` ≤ versione DSM del NAS e, se presente, `os_max_ver` ≥ quella versione;
 3. versioni beta solo quando il canale è `beta`;
 4. fra quelle rimaste vince la versione più alta (ordinamento Synology: `1.16.2-3` > `1.16.2-2`);

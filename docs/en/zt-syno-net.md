@@ -16,8 +16,12 @@ SimplePermissionManager, no privilege broker, nothing that can stop working on a
 | `zt-syno-net_universal_<version>.spk` | any DSM 7 model; picks the right build at start. Use this if unsure. |
 | `zt-syno-net_x86_64_<version>.spk` | Intel and AMD models |
 | `zt-syno-net_armv8_<version>.spk` | ARM 64-bit models (Realtek RTD1296/RTD1619B, Marvell Armada 37xx) |
-| `zt-syno-net_armv7_<version>.spk` | ARM 32-bit models (Armada 38x, Alpine, Monaco) |
+| `zt-syno-net_armv7_<version>.spk` | ARM 32-bit models (Armada 370, 375, 38x and XP, Alpine, Comcerto 2000, Monaco) |
 | `zt-syno-net_i686_<version>.spk` | Intel Atom 32-bit models (evansport) |
+
+DSM accepts a file by the platform of the NAS, not by what `uname -m` prints. The home page of
+https://spkforge.mtsistemi.it finds the right file from the model. Up to 1.16.2-18 the armv7 file did
+not name Armada 370, 375, XP and Comcerto 2000, so DSM refused it on a DS213j, for example.
 
 ## Install
 
