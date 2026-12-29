@@ -4,9 +4,9 @@ import type { Model } from './api.ts';
 
 const MAX_MODELS = 20;
 
-/** "ds 920 plus" and "DS920+" are the same model. */
+/** "ds 920 plus", "Synology DS920+" and "DS920+" are the same model. */
 function modelKey(text: string): string {
-  return text.toLowerCase().replace(/plus/g, '+').replace(/[^a-z0-9+]/g, '');
+  return text.toLowerCase().replace(/synology|diskstation|rackstation|flashstation/g, '').replace(/plus/g, '+').replace(/[^a-z0-9+]/g, '');
 }
 
 /** Models holding the typed text: those with DSM 7 first, then those that start with it. */

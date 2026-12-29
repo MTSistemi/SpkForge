@@ -6,7 +6,7 @@ import { findModels } from '../src/models.ts';
 const find = (text: string) => findModels(knownModels(), text).map((m) => m.model);
 
 test('a model is found however it is typed', () => {
-  for (const text of ['DS920+', 'ds920+', 'ds 920 plus', 'DS-920+', '920+']) assert.equal(find(text)[0], 'DS920+', text);
+  for (const text of ['DS920+', 'ds920+', 'ds 920 plus', 'DS-920+', '920+', 'Synology DS920+', 'DiskStation DS920+']) assert.equal(find(text)[0], 'DS920+', text);
   assert.equal(find('DS923 plus')[0], 'DS923+');
   assert.deepEqual(find('ds9999'), []);
 });
